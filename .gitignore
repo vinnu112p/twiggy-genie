@@ -1,0 +1,16 @@
+node_modules/
+dist/
+output/
+.playwright-cli/
+coverage/
+.env*
+!.env.example
+.data/
+*.log
+*.tsbuildinfo
+# Keep the organiser's data local until its redistribution terms are confirmed.
+/twiggy_genie_v1/
+# Local project handoff files
+/AGENTS.md
+/IMPLEMENTATION.md
+/PRD.md
