@@ -12,6 +12,7 @@
     "predev": "npm run build",
     "start": "node --env-file-if-exists=.env server/index.ts",
     "dev": "node --watch --env-file-if-exists=.env server/index.ts",
+    "db:seed": "node --env-file-if-exists=.env server/db/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=.env --test tests/*.test.ts",
     "smoke": "node tests/smoke.ts",

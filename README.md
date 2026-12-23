@@ -42,12 +42,21 @@ Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1
 | --- | --- |
 | `GROQ_API_KEY` | Private server credential. Never expose it to the browser or commit it. |
 | `GROQ_MODEL` | Defaults to `openai/gpt-oss-20b`. The model must support tool calling. |
-| `DATABASE_URL` | Optional PostgreSQL connection string. The local default is PGlite in `.data/`. |
+| `DATABASE_URL` | Required on Render and in production. Local development defaults to PGlite in `.data/`. |
 | `DATASET_DIR` | Optional path to the directory containing the three JSON files. |
 | `HOST`, `PORT` | Default bind address is `127.0.0.1:3000`. |
 | `PUBLIC_ORIGIN` | Exact external browser origin when hosted behind HTTPS. |
 
 Restart after changing the environment. Groq takes priority over the optional AI Gateway settings in [.env.example](.env.example).
+
+### Deploy to Render with Neon
+
+1. Create a dedicated PostgreSQL database. Put its full connection string in the local `.env` as `DATABASE_URL`. Keep the dataset on your machine.
+2. Run `npm run db:seed` locally. This creates the tables, inserts missing catalogue rows and verifies 120 restaurants and 3,000 dishes in a single transaction. Rerunning it preserves existing records.
+3. Create a Node web service on Render using the repository root. Build with `npm ci --include=dev && npm run build` and start with `node server/index.ts`. Use Node.js 24. Set `DATABASE_URL` to the same connection string, `NODE_ENV=production`, `HOST=0.0.0.0` and a private `GROQ_API_KEY`. Let Render assign the port. The default browser origin on Render is `RENDER_EXTERNAL_URL`.
+4. Use `/ping` for the platform health check. To verify database connectivity, open `/health`. Run `npm run smoke -- https://your-service.onrender.com` for authenticated MCP discovery and a menu lookup.
+
+Hosted startup verifies the preloaded database and skips local JSON files. If the URL is missing or the catalogue is incomplete, startup fails with a configuration error. Embedded PostgreSQL is reserved for local development and tests.
 
 ### Try a conversation
 
@@ -139,4 +148,4 @@ Both runs used the provided 40 cases, a local server, a fresh PGlite database an
 
 Type checking, all 21 automated tests and the production build passed on a clean install with the dataset supplied separately. A local SDK client discovered eight tools and retrieved 25 dishes. The live Groq smoke test returned three matching options without changing the cart.
 
-Public deployment, persistent hosted PostgreSQL and a remote MCP Inspector walkthrough are pending. The web client currently polls for order updates. UI refinements and recovery from invalid model responses remain open.
+The deployment update adds two tests for hosted configuration and incomplete catalogues. All 23 tests passed locally. A remote MCP Inspector walkthrough is pending. The web client currently polls for order updates. UI refinements and recovery from invalid model responses remain open.

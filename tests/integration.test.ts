@@ -11,7 +11,13 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createApp } from '../server/app.ts'
 import { tools as contract, type ToolName } from '../server/commerce/tools.ts'
 import type { z } from 'zod'
-import { connect, prepare, type Database } from '../server/db/index.ts'
+import {
+  connect,
+  openDatabase,
+  prepare,
+  verifyCatalogue,
+  type Database,
+} from '../server/db/index.ts'
 import { register, authenticate } from '../server/auth/index.ts'
 import type { Action, Chat, Event } from '../shared/chat.ts'
 
@@ -20,6 +26,25 @@ let server: Server
 let base: string
 let clock = Date.now()
 const profile = { city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 500 }
+
+test('hosted startup never falls back to embedded PostgreSQL', async () => {
+  await assert.rejects(openDatabase({ RENDER: 'true' }), /DATABASE_URL/)
+  await assert.rejects(openDatabase({ NODE_ENV: 'production', DATABASE_URL: ' ' }), /DATABASE_URL/)
+  await assert.rejects(openDatabase({ RENDER: 'true', DATABASE_URL: 'invalid' }), /DATABASE_URL/)
+})
+
+test('catalogue verification rejects partial imports, and readiness succeeds after seeding', async () => {
+  await assert.rejects(
+    db.transaction(async (query) => {
+      await query("DELETE FROM dishes WHERE id = 'D0001'")
+      await verifyCatalogue(query)
+    }),
+    /Unexpected catalogue size/,
+  )
+  await verifyCatalogue(db.query)
+  for (const path of ['/ping', '/health'])
+    assert.deepEqual(await (await fetch(base + path)).json(), { status: 'ok' })
+})
 
 async function send(t: string, action: Action): Promise<Chat> {
   const response = await request('/api/chat', t, action)

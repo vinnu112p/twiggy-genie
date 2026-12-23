@@ -15,12 +15,14 @@ export function createApp(db: Database, now = Date.now, planner?: Planner) {
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
     const origin = req.get('origin')
-    const allowed = process.env.PUBLIC_ORIGIN ?? 'http://' + req.get('host')
+    const allowed =
+      process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://' + req.get('host')
     if (origin && origin !== allowed) throw new AppError('ORIGIN', 'Origin is not allowed.', 403)
     next()
   })
   app.use(express.json({ limit: '64kb' }))
   app.use(express.static('dist'))
+  app.get('/ping', (_req, res) => res.json({ status: 'ok' }))
   app.get('/health', async (_req, res) => {
     await db.query('SELECT 1')
     res.json({ status: 'ok' })

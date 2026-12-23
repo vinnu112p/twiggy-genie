@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import pg from 'pg'
-import { PGlite, type Transaction } from '@electric-sql/pglite'
+import type { PGlite, Transaction } from '@electric-sql/pglite'
 
 export type Query = <T>(sql: string, values?: unknown[]) => Promise<T[]>
 export interface Database {
@@ -10,8 +10,18 @@ export interface Database {
   close(): Promise<void>
 }
 
+export function requiredDatabaseUrl(env: NodeJS.ProcessEnv) {
+  const url = env.DATABASE_URL?.trim()
+  if (!url || !/^postgres(ql)?:\/\//.test(url))
+    throw new Error(
+      'Set DATABASE_URL to the PostgreSQL connection string in the service environment.',
+    )
+  return url
+}
+
 export async function connect(url?: string, folder = '.data'): Promise<Database> {
   if (!url) {
+    const { PGlite } = await import('@electric-sql/pglite')
     const db = new PGlite(folder)
     await db.waitReady
     const adapter =
@@ -25,7 +35,8 @@ export async function connect(url?: string, folder = '.data'): Promise<Database>
     }
   }
 
-  const pool = new pg.Pool({ connectionString: url, max: 8 })
+  const pool = new pg.Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 15000 })
+  pool.on('error', (err) => console.warn('Idle PostgreSQL connection closed:', err.name))
   return {
     query: async (sql, params) => (await pool.query(sql, params)).rows,
     async transaction(work) {
@@ -63,9 +74,35 @@ export async function prepare(db: Database, folder = process.env.DATASET_DIR ?? 
       ON CONFLICT (id) DO NOTHING`,
       [dishes],
     )
-    const [row] = await query<{ restaurants: number; dishes: number }>(
-      'SELECT (SELECT count(*)::int FROM restaurants) restaurants, count(*)::int dishes FROM dishes',
-    )
-    if (row.restaurants !== 120 || row.dishes !== 3000) throw Error('Unexpected catalogue size')
+    await verifyCatalogue(query)
   })
+}
+
+export async function verifyCatalogue(query: Query) {
+  const [row] = await query<{ restaurants: number; dishes: number }>(
+    'SELECT (SELECT count(*)::int FROM restaurants) restaurants, count(*)::int dishes FROM dishes',
+  )
+  if (row.restaurants !== 120 || row.dishes !== 3000)
+    throw new Error(
+      'Unexpected catalogue size. Check the database and run npm run db:seed locally.',
+    )
+}
+
+export async function openDatabase(env: NodeJS.ProcessEnv) {
+  const hosted = env.RENDER === 'true' || env.NODE_ENV === 'production'
+  const url = hosted ? requiredDatabaseUrl(env) : env.DATABASE_URL?.trim()
+  const db = await connect(url)
+  try {
+    // Production boots from the persistent database. The dataset stays off GitHub.
+    if (hosted) await verifyCatalogue(db.query)
+    else await prepare(db, env.DATASET_DIR)
+    return db
+  } catch (error) {
+    await db.close()
+    if ((error as NodeJS.ErrnoException).code === '42P01')
+      throw new Error(
+        'Catalogue tables missing. Run npm run db:seed locally with the same DATABASE_URL.',
+      )
+    throw error
+  }
 }
