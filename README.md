@@ -8,7 +8,11 @@ With the sample Bengaluru profile, a matching option is Mysore Masala Dosa at Sw
 
 **AccioJob Round 2 · AI Engineer (Build)**
 
+[Open Twiggy Genie](https://twiggy-genie-zco9.onrender.com/) · [Service health](https://twiggy-genie-zco9.onrender.com/health)
+
 [Quick start](#quick-start) · [MCP setup](#connect-an-mcp-client) · [Architecture](#architecture) · [Evaluation](#evaluation)
+
+The free web service can take about a minute to wake up after inactivity. If the first connection times out, wait for the health endpoint to return `{"status":"ok"}` and retry.
 
 ## Quick start
 
@@ -66,17 +70,17 @@ Hosted startup verifies the preloaded database and skips local JSON files. If th
 
 ## Connect an MCP client
 
-The server uses **Streamable HTTP** at `/mcp`. Obtain a fresh evaluator identity with `POST /api/eval/token`. In PowerShell, run the following with the server started.
+The hosted **Streamable HTTP** endpoint is `https://twiggy-genie-zco9.onrender.com/mcp`. Obtain a fresh evaluator identity with `POST /api/eval/token`. Run the following in PowerShell. To test locally, change `$base` to `http://127.0.0.1:3000`.
 
 ```powershell
-$base = 'http://127.0.0.1:3000'
+$base = 'https://twiggy-genie-zco9.onrender.com'
 $body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body
 $headers = @{ Authorization = "Bearer $($session.token)" }
 Invoke-RestMethod -Uri "$base/api/restaurants/R001/menu" -Headers $headers
 ```
 
-The response from the token endpoint is `{"token":"..."}`. Configure MCP Inspector or an equivalent client with `http://127.0.0.1:3000/mcp` and the header `Authorization: Bearer <token>`. Use the same token throughout a scenario. Each new request for a token creates an isolated user and empty cart. Evaluator tokens expire after 24 hours.
+The response from the token endpoint is `{"token":"..."}`. Configure MCP Inspector or an equivalent client with the chosen base URL followed by `/mcp` and the header `Authorization: Bearer <token>`. Use the same token throughout a scenario. Each new request for a token creates an isolated user and empty cart. Evaluator tokens expire after 24 hours.
 
 | Tool | Example input | Behaviour |
 | --- | --- | --- |
@@ -149,3 +153,5 @@ Both runs used the provided 40 cases, a local server, a fresh PGlite database an
 Type checking, all 21 automated tests and the production build passed on a clean install with the dataset supplied separately. A local SDK client discovered eight tools and retrieved 25 dishes. The live Groq smoke test returned three matching options without changing the cart.
 
 The deployment update adds two tests for hosted configuration and incomplete catalogues. All 23 tests passed locally. A remote MCP Inspector walkthrough is pending. The web client currently polls for order updates. UI refinements and recovery from invalid model responses remain open.
+
+On 23 December 2026, two independent SDK clients exercised all eight tools on Render with Neon PostgreSQL. The service rejected a reused confirmation and prevented the second account from using the first account’s preview, tracking its order or cancelling it. The hosted chat also completed a ₹272 simulated checkout and cancellation using the offline interpreter. The Groq benchmark above was run locally.
