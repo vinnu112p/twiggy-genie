@@ -152,6 +152,11 @@ Both runs used the provided 40 cases, a local server, a fresh PGlite database an
 
 Type checking, all 21 automated tests and the production build passed on a clean install with the dataset supplied separately. A local SDK client discovered eight tools and retrieved 25 dishes. The live Groq smoke test returned three matching options without changing the cart.
 
-The deployment update adds two tests for hosted configuration and incomplete catalogues. All 23 tests passed locally. A remote MCP Inspector walkthrough is pending. The web client currently polls for order updates. UI refinements and recovery from invalid model responses remain open.
+The deployment update adds two tests for hosted configuration and incomplete catalogues. All 23 tests passed locally. The web client currently polls for order updates. UI refinements and recovery from invalid model responses remain open.
 
-On 23 December 2026, two independent SDK clients exercised all eight tools on Render with Neon PostgreSQL. The service rejected a reused confirmation and prevented the second account from using the first account’s preview, tracking its order or cancelling it. The hosted chat also completed a ₹272 simulated checkout and cancellation using the offline interpreter. The Groq benchmark above was run locally.
+### Live verification on 23 December 2026
+
+- **Hosted Genie** used Groq `openai/gpt-oss-20b` to find three spicy vegetarian options under ₹300 within 30 minutes, excluding peanuts. A test user selected Mysore Masala Dosa at ₹272 with a 19-minute ETA. The order remained pending until explicit approval. Tracking and cancellation worked, and the cancelled status persisted on refresh.
+- **MCP Inspector CLI 2.13.0** discovered all eight typed tools and exercised them against Render and Neon. A second test account could neither consume the first account’s preview nor track or cancel its order. The owner successfully cancelled it. A separate SDK check verified replay rejection.
+
+These hosted checks cover individual scenarios. The 40-case benchmark above ran locally with a live Groq connection.
