@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUp,
+  Shuffle,
+  Sparkles,
+  Star,
+  Bike,
   ArrowUpRight,
   ArrowRight,
   ChevronDown,
@@ -23,7 +27,7 @@ import {
   Utensils,
   ReceiptText,
 } from 'lucide-react'
-import { Genie, Sketch, Empty } from './art.tsx'
+import { FoodPhoto } from './art.tsx'
 import { Account, Preferences, diets } from './account.tsx'
 import { api, load, chatStream, initial } from './client.ts'
 import type { Action, Chat, Trace, Turn, Cart, Order } from '../shared/chat.ts'
@@ -32,46 +36,64 @@ import '@fontsource-variable/bricolage-grotesque'
 import './style.css'
 
 const starters = [
-  ['Something spicy', 'Show me something spicy'],
-  ['Under ₹300', 'Find a meal under ₹300'],
-  ['In 30 minutes', 'Find food within 30 minutes'],
-]
+  ['Under ₹300', 'Suggest me something under ₹300', 0],
+  ['Something spicy', 'Show me something spicy', 1],
+  ['In 30 minutes', 'Find food within 30 minutes', 4],
+  ['Sweet treats', 'Show me desserts', 5],
+  ['Biryani', 'Show me biryani', 3],
+  ['Street food', 'Suggest street food', 8],
+  ['South Indian', 'Show me South Indian food', 7],
+  ['North Indian', 'Show me North Indian food', 2],
+] as const
 type Panel = 'Preferences' | 'Account' | 'Your orders' | 'Your cart'
 type Send = (action: Action) => void
 const money = (v: number) => '₹' + v.toLocaleString('en-IN')
 
-function Welcome({ send }: { send: Send }) {
+function Welcome() {
   return (
     <div className="welcome">
-      <Genie />
-      <h1>
-        What are you{' '}
-        <em>
-          craving?
-          <svg aria-hidden="true" viewBox="0 0 185 13">
-            <path
-              d="M3 10Q78-3 181 6"
-              stroke="currentColor"
-              fill="none"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-          </svg>
-        </em>
-      </h1>
-      <p>Tell me your mood, budget or cravings. I’ll find a match.</p>
+      <div className="intro">
+        <div className="eyebrow">
+          <Sparkles size={16} fill="currentColor" /> Ask Genie
+        </div>
+        <h1>
+          What are you
+          <br />
+          <em>craving</em> today?
+        </h1>
+        <p>Tell me your budget, tastes or dietary needs.</p>
+      </div>
+      <img className="genie" src="/genie.webp" alt="" />
+    </div>
+  )
+}
+
+function QuickPicks({ send }: { send: Send }) {
+  const [offset, setOffset] = useState(0)
+  return (
+    <section className="picks" aria-label="Quick picks">
+      <div className="line">
+        <h2>Quick picks</h2>
+        <button onClick={() => setOffset(offset ? 0 : 4)}>
+          <Shuffle size={16} /> Shuffle
+        </button>
+      </div>
       <div className="starters">
-        {starters.map(([title, message], i) => (
+        {starters.slice(offset, offset + 4).map(([title, message, tile]) => (
           <button key={title} onClick={() => send({ message })}>
-            <Sketch kind={i} />
+            <FoodPhoto tile={tile} />
             <ArrowUpRight size={18} />
             <span>{title}</span>
           </button>
         ))}
       </div>
-    </div>
+    </section>
   )
 }
+
+const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
+const stageNames = ['Placed', 'Accepted', 'Preparing', 'On the way', 'Delivered']
+
 function ToolTrace({ calls }: { calls: Trace[] }) {
   if (!calls.length) return null
   return (
@@ -96,9 +118,23 @@ function OrderRow({ order, send, busy }: { order: Order; send: Send; busy: boole
         #{order.order_id.slice(0, 8)} · {money(order.total)}
       </b>
       <p>
-        {order.status.replaceAll('_', ' ')} ·{' '}
-        {new Date(order.placed_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+        {new Date(order.placed_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ·{' '}
+        {stageNames[stages.indexOf(order.status)] ?? 'Cancelled'}
       </p>
+      {order.status !== 'CANCELLED' && (
+        <ol className="timeline" aria-label="Delivery progress">
+          {stages.map((stage, i) => (
+            <li
+              key={stage}
+              className={i <= stages.indexOf(order.status) ? 'done' : ''}
+              aria-current={stage === order.status ? 'step' : undefined}
+            >
+              <span>{i <= stages.indexOf(order.status) ? <Check size={12} /> : null}</span>
+              {stageNames[i]}
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="row">
         <button disabled={busy} onClick={() => send({ track: order.order_id })}>
           Track order
@@ -135,26 +171,44 @@ function Reply({
           <b>Genie</b>
           <ToolTrace calls={turn.calls} />
           <p>{turn.text}</p>
-          {turn.options?.map((d) => (
-            <div key={d.id} className="option">
-              <div>
-                <strong>
-                  {d.name} · {money(d.price)}
-                </strong>
-                <small>
-                  {d.restaurant} · {d.eta} min · {d.veg} · Spice {d.spice}/5
-                </small>
-                {!!d.allergens.length && (
-                  <small>Contains {d.allergens.join(', ').replaceAll('_', ' ')}</small>
-                )}
-              </div>
-              {active && (
-                <button className="add" disabled={busy} onClick={() => send({ add: d.id })}>
-                  <Plus size={16} /> Add
-                </button>
-              )}
+          {turn.options?.length ? (
+            <div className="choices">
+              {turn.options.map((d) => (
+                <div key={d.id} className="option">
+                  <FoodPhoto name={d.name} />
+                  <div className="optionInfo">
+                    <strong>{d.name}</strong>
+                    <small>
+                      {d.restaurant}
+                      {d.rating && (
+                        <span className="rating">
+                          <Star size={12} fill="currentColor" /> {d.rating}
+                        </span>
+                      )}
+                    </small>
+                    <small className="meta">
+                      <Clock3 size={13} />
+                      {d.eta} min · {d.veg} · Spice {d.spice}/5
+                    </small>
+                    {!!d.allergens.length && (
+                      <small className="allergen">
+                        Contains {d.allergens.join(', ').replaceAll('_', ' ')}
+                      </small>
+                    )}
+                  </div>
+                  <div className="optionAction">
+                    <b>{money(d.price)}</b>
+                    {active && (
+                      <button className="add" disabled={busy} onClick={() => send({ add: d.id })}>
+                        <Plus size={16} /> Add
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <small className="illustrative">Images are for illustration.</small>
             </div>
-          ))}
+          ) : null}
           {turn.review && (
             <div className="review">
               {turn.review.items.map((i) => (
@@ -222,28 +276,31 @@ function Basket({
         <div className="items">
           {cart.items.map((i) => (
             <div className="item" key={i.dish_id}>
-              <div className="line">
-                <strong>{i.name}</strong>
-                <b>{money(i.subtotal)}</b>
-              </div>
-              <div className="line">
-                <small>{money(i.unit_price)} each</small>
-                <div className="step">
-                  <button
-                    disabled={busy}
-                    aria-label={'Decrease ' + i.name}
-                    onClick={() => send({ set: i.dish_id, quantity: i.quantity - 1 })}
-                  >
-                    {i.quantity === 1 ? <Trash2 size={16} /> : <Minus size={16} />}
-                  </button>
-                  {i.quantity}
-                  <button
-                    disabled={busy || i.quantity >= 100}
-                    aria-label={'Increase ' + i.name}
-                    onClick={() => send({ set: i.dish_id, quantity: i.quantity + 1 })}
-                  >
-                    <Plus size={16} />
-                  </button>
+              <FoodPhoto name={i.name} />
+              <div>
+                <div className="line">
+                  <strong>{i.name}</strong>
+                  <b>{money(i.subtotal)}</b>
+                </div>
+                <div className="line">
+                  <small>{money(i.unit_price)} each</small>
+                  <div className="step">
+                    <button
+                      disabled={busy}
+                      aria-label={'Decrease ' + i.name}
+                      onClick={() => send({ set: i.dish_id, quantity: i.quantity - 1 })}
+                    >
+                      {i.quantity === 1 ? <Trash2 size={16} /> : <Minus size={16} />}
+                    </button>
+                    {i.quantity}
+                    <button
+                      disabled={busy || i.quantity >= 100}
+                      aria-label={'Increase ' + i.name}
+                      onClick={() => send({ set: i.dish_id, quantity: i.quantity + 1 })}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
                 </div>
               </div>
               {i.blocked_reason && (
@@ -257,9 +314,9 @@ function Basket({
         </div>
       ) : (
         <div className="empty">
-          <Empty />
+          <img src="/bag.webp" alt="" />
           <h3>Your cart is empty</h3>
-          <p>Pick something delicious with Genie to get started.</p>
+          <p>Choose a dish from Genie’s suggestions to get started.</p>
         </div>
       )}
       <div className="checkout">
@@ -280,6 +337,7 @@ function Basket({
 }
 
 function App() {
+  const [slow, setSlow] = useState(false)
   const [profile, setProfile] = useState(initial)
   const [chat, setChat] = useState<Chat>()
   const [panel, setPanel] = useState<Panel>()
@@ -291,12 +349,15 @@ function App() {
   const scroll = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4500)
     load()
       .then((s) => {
         setChat(s.chat)
         setProfile(s.profile)
       })
       .catch((e) => setError(e.message))
+      .finally(() => clearTimeout(timer))
+    return () => clearTimeout(timer)
   }, [])
   const activeOrders = chat?.orders.some((o) => !['DELIVERED', 'CANCELLED'].includes(o.status))
   useEffect(() => {
@@ -324,12 +385,16 @@ function App() {
   }, [panel])
   useEffect(() => {
     const el = scroll.current
-    if (el) el.scrollTop = el.scrollHeight
+    const latest = el?.querySelector('article:last-child')
+    if (!el || !latest) return
+    // Keep the start of a long list readable and leave shorter replies above the input.
+    const top = latest.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+    el.scrollTop = Math.max(0, top - 8)
   }, [chat?.turns, draft])
   if (!chat)
     return (
       <div className="loading">
-        <Genie />
+        <img alt="" src="/genie.webp" className="genie" />
         {error ? (
           <>
             <p role="alert">{error}</p>
@@ -338,7 +403,11 @@ function App() {
             </button>
           </>
         ) : (
-          <p>Opening Genie…</p>
+          <p role="status">
+            {slow
+              ? 'Genie is waking up. The first visit can take about a minute.'
+              : 'Opening Genie…'}
+          </p>
         )}
       </div>
     )
@@ -355,7 +424,8 @@ function App() {
         if ('state' in event) setChat(event.state)
         else if ('trace' in event)
           setDraft((old) => old && { ...old, calls: [...old.calls, event.trace] })
-        else if ('delta' in event) setDraft((old) => old && { ...old, text: old.text + event.delta })
+        else if ('delta' in event)
+          setDraft((old) => old && { ...old, text: old.text + event.delta })
       })
     } catch (e) {
       setError((e as Error).message)
@@ -367,6 +437,7 @@ function App() {
   const submit = () => {
     if (input.trim() && !busy) void send({ message: input.trim() })
   }
+  const welcome = !chat.turns.length && !draft
   const count = chat.cart.items.reduce((n, i) => n + i.quantity, 0)
   return (
     <div className="shell">
@@ -384,8 +455,20 @@ function App() {
             <ChevronDown size={15} />
           </button>
           <div className="grow" />
-          <button className="orders" aria-label="Your orders" onClick={() => setPanel('Your orders')}>
-            <History size={20} />
+          <button
+            className="cartShortcut"
+            aria-label={'Your cart, ' + count + ' items'}
+            onClick={() => setPanel('Your cart')}
+          >
+            <ShoppingBag size={19} />
+            <span>{count}</span>
+          </button>
+          <button
+            className="orders"
+            aria-label="Your orders"
+            onClick={() => setPanel('Your orders')}
+          >
+            {activeOrders ? <Bike size={20} /> : <History size={20} />}
             <span>Orders</span>
           </button>
           <button aria-label="Account" className="avatar icon" onClick={() => setPanel('Account')}>
@@ -393,11 +476,11 @@ function App() {
           </button>
         </nav>
       </header>
-      <main>
+      <main className={welcome ? 'home' : 'chatting'}>
         <section className="conversation" aria-label="Genie chat">
           <div className="flow" ref={scroll}>
-            {!chat.turns.length && !draft ? (
-              <Welcome send={send} />
+            {welcome ? (
+              <Welcome />
             ) : (
               <div className="messages" aria-live="polite">
                 {chat.turns.map((turn, i) => (
@@ -431,13 +514,15 @@ function App() {
                 {error} <button onClick={() => location.reload()}>Refresh</button>
               </div>
             )}
-            <div className="mobileCart">
-              <button onClick={() => setPanel('Your cart')}>
-                <ShoppingBag size={17} />
-                Cart ({count}) · {money(chat.cart.total)}
-                <ChevronRight size={16} />
-              </button>
-            </div>
+            {count > 0 && (
+              <div className="mobileCart">
+                <button onClick={() => setPanel('Your cart')}>
+                  <ShoppingBag size={17} />
+                  Cart ({count}) · {money(chat.cart.total)}
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
             <form
               className="composer"
               onSubmit={(e) => {
@@ -458,7 +543,9 @@ function App() {
                     submit()
                   }
                 }}
-                placeholder="What would you like to eat?"
+                placeholder={
+                  welcome ? 'Try “Something spicy under ₹300 in 30 minutes”' : 'Message Genie…'
+                }
               />
               <div className="actions">
                 <button type="button" className="settings" onClick={() => setPanel('Preferences')}>
@@ -491,10 +578,11 @@ function App() {
                 </button>
               </div>
             </form>
-            <div className="note">
-              {chat.mode === 'local' ? 'Local mode' : chat.mode === 'groq' ? 'Groq AI' : 'AI Gateway'}{' '}
-              <span>·</span> Simulated orders only
-            </div>
+          </div>
+          {welcome && <QuickPicks send={send} />}
+          <div className="note">
+            {chat.mode === 'local' ? 'Local mode' : chat.mode === 'groq' ? 'Groq AI' : 'AI Gateway'}{' '}
+            <span>·</span> Simulated orders only
           </div>
         </section>
         <aside>

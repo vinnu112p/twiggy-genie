@@ -12,7 +12,9 @@ With the sample Bengaluru profile, a matching option is Mysore Masala Dosa at Sw
 
 [Quick start](#quick-start) · [MCP setup](#connect-an-mcp-client) · [Architecture](#architecture) · [Evaluation](#evaluation)
 
-The free web service can take about a minute to wake up after inactivity. If the first connection times out, wait for the health endpoint to return `{"status":"ok"}` and retry.
+Start with **Under ₹300** or describe a meal in chat. Compare prices, dietary labels, listed allergens and delivery estimates before adding anything. The food images are illustrations. Ingredient and allergen information comes from the supplied catalogue. Review the total, confirm, then follow the five delivery stages in **Orders**.
+
+The free web service can take about a minute to wake up after inactivity. A temporary [availability check](.github/workflows/availability.yml) requests only [`/ping`](https://twiggy-genie-zco9.onrender.com/ping) every ten minutes through 27 December 2026 IST. It uses Render running time and makes no database or model calls. Scheduled runs can be delayed.
 
 ## Quick start
 
@@ -104,6 +106,8 @@ An external client must show the preview and collect a separate user approval. A
 
 This uses a separate demo user. After 24 hours, request a fresh token and update the connector credential. The new identity starts with an empty cart.
 
+If Claude says the connector is unresponsive, open [service health](https://twiggy-genie-zco9.onrender.com/health) and wait for `{"status":"ok"}`. Retry the search and check that the tool returned fresh results. For a timed-out cart or order change, check the current cart or order status before repeating the action.
+
 ## Architecture
 
 ```mermaid
@@ -170,12 +174,11 @@ Both runs used the provided 40 cases, a local server, a fresh PGlite database an
 
 ### Verification status
 
-Type checking, all 21 automated tests and the production build passed on a clean install with the dataset supplied separately. A local SDK client discovered eight tools and retrieved 25 dishes. The live Groq smoke test returned three matching options without changing the cart.
-
-The deployment update adds two tests for hosted configuration and incomplete catalogues. All 23 tests passed locally. The web client currently polls for order updates. UI refinements and recovery from invalid model responses remain open.
+Type checking, all 24 automated tests and the production build passed. The local Chrome checks covered search, add, preview, confirmation and cancellation at desktop and phone widths. The web client refreshes active orders every ten seconds while the tab is visible.
 
 ### Live verification on 23 December 2026
 
+- **Budget search** returned eight restaurants with a rating sort and limit of eight, then ten with the default limit through the hosted MCP endpoint. The web prompt “suggest me under 300” returned three vegetarian dishes at ₹272 each with no listed peanuts for the test profile. The cart stayed empty. These follow-up checks used the SDK and hosted web API.
 - **Hosted Genie** used Groq `openai/gpt-oss-20b` to find three spicy vegetarian options under ₹300 within 30 minutes, excluding peanuts. A test user selected Mysore Masala Dosa at ₹272 with a 19-minute ETA. The order remained pending until explicit approval. Tracking and cancellation worked, and the cancelled status persisted on refresh.
 - **MCP Inspector CLI 2.13.0** discovered all eight typed tools and exercised them against Render and Neon. A second test account could neither consume the first account’s preview nor track or cancel its order. The owner successfully cancelled it. A separate SDK check verified replay rejection.
 - **Delivery simulation** reached all five stages on Render. Inspector observed placement at 2 seconds, acceptance at 19, preparation at 49, dispatch at 95 and delivery at 155. The server refused cancellation during preparation. These are polling observations, so they occur slightly after each scheduled transition.
