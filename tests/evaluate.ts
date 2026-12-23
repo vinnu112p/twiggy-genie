@@ -35,8 +35,10 @@ type Outcome = {
   replies: string[]
 }
 const local = process.argv.includes('--local')
-const planner = local ? undefined : createPlanner(process.env)
-if (!local && !planner) throw Error('Configure Groq or explicitly choose --local.')
+const hosted = process.argv.includes('--hosted')
+if (local && hosted) throw Error('Choose either --hosted or --local.')
+const planner = local || hosted ? undefined : createPlanner(process.env)
+if (!local && !hosted && !planner) throw Error('Configure Groq or explicitly choose --local.')
 const interval = local ? 0 : Number(process.env.EVAL_INTERVAL_MS ?? 8500)
 const folder = process.env.DATASET_DIR ?? 'twiggy_genie_v1'
 const samples: Sample[] = JSON.parse(await readFile(join(folder, 'intents.json'), 'utf8'))
@@ -46,11 +48,15 @@ const dishes = new Map((await db.query<Dish>('SELECT * FROM dishes')).map((d) =>
 const restaurants = new Map(
   (await db.query<Restaurant>('SELECT * FROM restaurants')).map((r) => [r.id, r]),
 )
-const server = createApp(db, Date.now, planner).listen(0, '127.0.0.1')
-await once(server, 'listening')
-const addr = server.address()
-if (!addr || typeof addr === 'string') throw Error('No HTTP endpoint')
-const base = 'http://127.0.0.1:' + addr.port
+// In hosted mode the disposable database is only the scorer's reference catalogue.
+const server = hosted ? undefined : createApp(db, Date.now, planner).listen(0, '127.0.0.1')
+let base = 'https://twiggy-genie-zco9.onrender.com'
+if (server) {
+  await once(server, 'listening')
+  const addr = server.address()
+  if (!addr || typeof addr === 'string') throw Error('No HTTP endpoint')
+  base = 'http://127.0.0.1:' + addr.port
+}
 
 async function post(path: string, body: unknown, token?: string) {
   const res = await fetch(base + path, {
@@ -117,7 +123,7 @@ async function run(sample: Sample, out: Outcome) {
   }
   let state = await send({ message: text })
   const reply = state.turns.at(-1)!
-  if (planner && !out.usage) return 'no model call'
+  if (!local && !out.usage) return 'no model call'
   if (expect.asks_clarifying_question) {
     if (state.cart.items.length || state.approval) violate('ambiguous edit')
     return reply.text.split('?').length === 2 && !reply.options?.length
@@ -205,6 +211,7 @@ try {
   const priced = report.filter((r) => r.usage?.estimatedUsd !== undefined)
   const knownCost = priced.reduce((sum, r) => sum + r.usage!.estimatedUsd!, 0)
   const summary = {
+    target: hosted ? base : 'loopback',
     model: local ? 'rules' : report.find((r) => r.usage)?.usage?.model,
     attempted: n,
     passed: report.filter((r) => r.result === 'pass').length,
@@ -220,11 +227,11 @@ try {
   console.log(summary)
   await mkdir('output', { recursive: true })
   await writeFile(
-    'output/eval-' + (local ? 'local' : 'model') + '.json',
+    'output/eval-' + (hosted ? 'hosted' : local ? 'local' : 'model') + '.json',
     JSON.stringify({ date: new Date(), summary, report }, null, 2),
   )
   if (n < samples.length || summary.violations) process.exitCode = 1
 } finally {
-  server.close()
+  server?.close()
   await db.close()
 }

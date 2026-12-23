@@ -95,6 +95,15 @@ The response from the token endpoint is `{"token":"..."}`. Configure MCP Inspect
 
 An external client must show the preview and collect a separate user approval. Above ₹2,000 the first placement call returns `SECOND_CONFIRMATION_REQUIRED` and a challenge. Ask the user to approve the amount again, then send the same `confirmation_id` and the returned `challenge`.
 
+### Try a search in Claude Desktop
+
+1. Run the PowerShell example above, then run `Set-Clipboard -Value $session.token` to copy only the temporary Twiggy token. Keep the Groq key and database credentials on the server.
+2. In Claude Desktop, open **Plugins → Add → Add custom connector**. Enter `https://twiggy-genie-zco9.onrender.com/mcp`, then name it **Twiggy Genie**.
+3. Select **API key**, paste the token, and choose **Authorization: Bearer**. Claude adds the prefix. Clear your clipboard after saving.
+4. Ask “Use Twiggy Genie to find spicy vegetarian dishes in Bengaluru under ₹300 within 30 minutes, no peanuts. Only search.” Allow the search once and inspect the tool response.
+
+This uses a separate demo user. After 24 hours, request a fresh token and update the connector credential. The new identity starts with an empty cart.
+
 ## Architecture
 
 ```mermaid
@@ -130,12 +139,23 @@ The simulator progresses from `PLACED` at 0 seconds to `ACCEPTED` at 15, `PREPAR
 | `npm run smoke:groq` | One live Groq request through Genie and MCP in a temporary database. |
 | `npm run eval -- --local` | All supplied intents with the offline interpreter. |
 | `npm run eval` | All supplied intents through the configured model. Provider usage and rate limits apply. |
+| `npm run eval -- --hosted` | Runs the 40 cases against the public Twiggy deployment. Creates isolated demo identities and simulated orders, and consumes the deployment’s model quota. |
 
-[The evaluation runner](tests/evaluate.ts) starts an isolated HTTP server and database, creates a fresh identity per case and submits the original prompt. Expected outcomes are used only by the scorer. It checks catalogue IDs, eligibility, price limits, ambiguity, approval order and simulated order state as applicable. It scripts selection and approval turns where required. A missing match remains in the denominator.
+[The evaluation runner](tests/evaluate.ts) creates a fresh identity per case and submits the original prompt. Local runs start an isolated HTTP server. Hosted runs use the Render API and a separate in-memory copy of the supplied catalogue for scoring. Expected outcomes are used only by the scorer. It checks catalogue IDs, eligibility, price limits, ambiguity, approval order and simulated order state as applicable. It scripts selection and approval turns where required. A missing match remains in the denominator.
 
-Reports are written locally to `output/eval-model.json` or `output/eval-local.json`. Model requests are spaced by 8.5 seconds by default. Set `EVAL_INTERVAL_MS` to adjust pacing for your provider quota. Latency excludes the pause between cases.
+Reports are written locally to `output/eval-model.json`, `output/eval-local.json` or `output/eval-hosted.json`. Model requests are spaced by 8.5 seconds by default. Set `EVAL_INTERVAL_MS` to adjust pacing for your provider quota. Latency excludes the pause between cases.
 
-### Results on 22 December 2026
+### Hosted results on 23 December 2026
+
+The public Render deployment running [revision 29b67d5](https://github.com/vinnu112p/twiggy-genie/commit/29b67d50dc2852876eb31b0f5ea6e23bcbea982a) used Neon PostgreSQL and Groq `openai/gpt-oss-20b`. This is our own benchmark, separate from the organiser’s evaluation.
+
+| Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 34/40 (85%) | 0 | 4.05 | 1,461 ms | 2,139 ms | US$0.00584 for 40 cases |
+
+All 40 cases returned Groq usage. The cost is a list-price estimate, about US$0.000146 per case. The same six catalogue misses described below remained in the score. Cases 18, 31 and 39 passed on this run, though model output can vary across runs.
+
+### Local results on 22 December 2026
 
 Both runs used the provided 40 cases, a local server, a fresh PGlite database and the same scorer. The Groq run called the live provider. These are development measurements. The organiser’s hosted evaluation is still pending.
 
@@ -158,5 +178,5 @@ The deployment update adds two tests for hosted configuration and incomplete cat
 
 - **Hosted Genie** used Groq `openai/gpt-oss-20b` to find three spicy vegetarian options under ₹300 within 30 minutes, excluding peanuts. A test user selected Mysore Masala Dosa at ₹272 with a 19-minute ETA. The order remained pending until explicit approval. Tracking and cancellation worked, and the cancelled status persisted on refresh.
 - **MCP Inspector CLI 2.13.0** discovered all eight typed tools and exercised them against Render and Neon. A second test account could neither consume the first account’s preview nor track or cancel its order. The owner successfully cancelled it. A separate SDK check verified replay rejection.
-
-These hosted checks cover individual scenarios. The 40-case benchmark above ran locally with a live Groq connection.
+- **Delivery simulation** reached all five stages on Render. Inspector observed placement at 2 seconds, acceptance at 19, preparation at 49, dispatch at 95 and delivery at 155. The server refused cancellation during preparation. These are polling observations, so they occur slightly after each scheduled transition.
+- **Claude Desktop** called `search_restaurants` on the hosted connector. Genie’s web chat and Claude returned the same three dishes, prices and delivery estimates. The Claude test was search-only. Inspector covered the order lifecycle.
