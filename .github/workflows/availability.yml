@@ -1,0 +1,28 @@
+name: Hackathon availability
+on:
+  schedule:
+    # UTC. The final check is 23:57 IST on 27 December.
+    - cron: '7,17,27,37,47,57 * 23-26 12 *'
+    - cron: '7,17,27,37,47,57 0-17 27 12 *'
+    - cron: '7,17,27 18 27 12 *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.repository == 'vinnu112p/twiggy-genie'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check public web service without accessing the database or model
+        run: |
+          # Cron has no year field. Also guard against delayed runs past midnight IST.
+          if [[ $(TZ=Asia/Kolkata date +%Y%m%d) > 20261227 ]]; then
+            echo 'Hackathon finished. No request sent.'
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 90 --connect-timeout 10 \
+            --write-out 'HTTP %{http_code} in %{time_total}s\n' \
+            --output ping.json https://twiggy-genie-zco9.onrender.com/ping
+          jq -e '.status == "ok"' ping.json

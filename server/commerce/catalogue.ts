@@ -97,6 +97,7 @@ export function restricted(p: Profile, limits?: z.infer<typeof limitsSchema>): P
   return { ...p, diet, allergens: [...new Set([...p.allergens, ...(limits?.exclude_allergens ?? [])])] }
 }
 
+const allergen = z.enum(['dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut'])
 export const searchInput = z.strictObject({
   sort_by: z.enum(['eta', 'price', 'rating']).optional(),
   query: z.string().trim().max(100).optional(),
@@ -113,7 +114,8 @@ export const searchInput = z.strictObject({
   max_spice: z.int().min(0).max(5).optional(),
   max_eta_minutes: z.int().positive().optional(),
   exclude_allergens: z
-    .array(z.enum(['dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut']))
+    .union([z.array(allergen), allergen])
+    .transform((value) => Array.isArray(value) ? value : [value])
     .optional(),
   limit: z.int().min(1).max(20).optional(),
 })
@@ -149,9 +151,10 @@ export async function search(query: Query, p: Profile, f: z.infer<typeof searchI
   )
   type Match = z.infer<typeof searchOutput>['restaurants'][number]
   const grouped = new Map<string, Match>()
+  const effectiveProfile = restricted(p, f)
   for (const { r, d } of rows) {
     if (f.restaurant_id && r.id !== f.restaurant_id) continue
-    if (blocked(r, d, restricted(p, f))) continue
+    if (blocked(r, d, effectiveProfile)) continue
     const eta_minutes = d.prep_minutes + travel(r, point)
     if (f.max_eta_minutes !== undefined && eta_minutes > f.max_eta_minutes) continue
     const group: Match = grouped.get(r.id) ?? { ...r, matches: [] }

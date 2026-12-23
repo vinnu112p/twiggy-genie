@@ -12,6 +12,7 @@ import type { Planner } from './genie/model.ts'
 export function createApp(db: Database, now = Date.now, planner?: Planner) {
   const app = express()
   app.disable('x-powered-by')
+  if (process.env.RENDER === 'true') app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
     const origin = req.get('origin')
@@ -21,6 +22,16 @@ export function createApp(db: Database, now = Date.now, planner?: Planner) {
     next()
   })
   app.use(express.json({ limit: '64kb' }))
+  app.use('/mcp', (req, res, next) => {
+    if (process.env.RENDER === 'true') {
+      const start = Date.now()
+      // Log only transport health, never credentials, arguments or user content.
+      res.once('close', () =>
+        console.info('MCP', req.method, res.writableFinished ? res.statusCode : 'interrupted', Date.now() - start, 'ms'),
+      )
+    }
+    next()
+  })
   app.use(express.static('dist'))
   app.get('/ping', (_req, res) => res.json({ status: 'ok' }))
   app.get('/health', async (_req, res) => {

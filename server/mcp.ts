@@ -37,7 +37,11 @@ export async function handleMcp(
       },
     )
   }
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+  // Tools return a single result. Avoid holding an SSE stream open across proxies.
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  })
   res.once('close', () => {
     void server.close()
   })

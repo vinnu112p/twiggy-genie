@@ -237,6 +237,32 @@ test('fresh evaluator identities, real MCP discovery, menu and cross-user isolat
   assert.equal((await call('track_order', { order_id })).status, 'CANCELLED')
 })
 
+test('MCP budget searches accept single and list exclusions and never ignore unknown allergens', async (t) => {
+  const bearer = await token({ ...profile, allergens: [] })
+  const client = await clientFor(bearer)
+  t.after(() => client.close())
+  for (const filters of [
+    { exclude_allergens: ['peanut'], sort_by: 'rating', limit: 8 },
+    { exclude_allergens: 'peanut' },
+  ]) {
+    const result = await client.callTool({
+      name: 'search_restaurants', arguments: { veg: true, max_price: 299, ...filters },
+    })
+    assert(!result.isError)
+    const { restaurants } = contract.search_restaurants.outputSchema.parse(result.structuredContent)
+    assert(restaurants.length > 0 && restaurants.length <= (filters.limit ?? 10))
+    for (const r of restaurants) for (const d of r.matches) {
+      assert(d.price < 300 && d.veg_type === 'veg' && !d.allergens.includes('peanut'))
+    }
+  }
+  const invalid = await client.callTool({ name: 'search_restaurants', arguments: { exclude_allergens: 'unknown' } })
+  assert(invalid.isError)
+  const state = await send(bearer, { message: 'suggest me under 300' })
+  const options = state.turns.at(-1)?.options
+  assert(options?.length && options.every((item) => item.price < 300))
+  assert.equal(state.cart.items.length, 0)
+})
+
 test('registration, password login, logout and persisted profile across sessions', async () => {
   const credentials = { email: 'diner@example.com', password: randomUUID() }
   const { token: a } = await ok('/api/auth/signup', undefined, { ...credentials, profile })
