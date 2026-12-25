@@ -13,8 +13,9 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
   const app = express()
   app.disable('x-powered-by')
   const render = env.RENDER === 'true'
-  const frontend = env.PUBLIC_ORIGIN?.trim().replace(/\/+$/, '') ||
-    (render ? 'https://twiggy-genie-six-beta.vercel.app' : '')
+  const frontend =
+    env.PUBLIC_ORIGIN?.trim().replace(/\/+$/, '') ||
+    (render ? 'https://eatwithtwiggy.vercel.app' : '')
   if (render) app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
@@ -40,7 +41,13 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
       const start = Date.now()
       // Log only transport health, never credentials, arguments or user content.
       res.once('close', () =>
-        console.info('MCP', req.method, res.writableFinished ? res.statusCode : 'interrupted', Date.now() - start, 'ms'),
+        console.info(
+          'MCP',
+          req.method,
+          res.writableFinished ? res.statusCode : 'interrupted',
+          Date.now() - start,
+          'ms',
+        ),
       )
     }
     next()
@@ -66,13 +73,16 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
     legacyHeaders: false,
   })
   app.post('/api/eval/token', evalLimit, async (req, res) => {
-    res.json(await register(db, req.body, true))
+    res.json(await register(db, req.body, 'evaluator'))
+  })
+  app.post('/api/auth/guest', authLimit, async (req, res) => {
+    res.json(await register(db, req.body, 'guest'))
   })
   app.post('/api/auth/signup', authLimit, async (req, res) => {
-    res.status(201).json(await register(db, req.body, false))
+    res.status(201).json(await register(db, req.body, 'account', req.get('authorization')))
   })
   app.post('/api/auth/login', authLimit, async (req, res) => {
-    res.json(await login(db, req.body))
+    res.json(await login(db, req.body, req.get('authorization')))
   })
 
   app.use(['/api', '/mcp'], async (req, res, next) => {
@@ -99,11 +109,11 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
   const commerce =
     (name: ToolName): RequestHandler =>
     async (req, res) => {
-      res.json(await tools[name].run(db, res.locals.user.id, now, req.body ?? {}))
+      res.json(await tools[name].run(db, res.locals.user, now, req.body ?? {}))
     }
   app.post('/api/restaurants/search', commerce('search_restaurants'))
   app.get('/api/restaurants/:restaurant_id/menu', async (req, res) => {
-    res.json(await tools.get_menu.run(db, res.locals.user.id, now, req.params))
+    res.json(await tools.get_menu.run(db, res.locals.user, now, req.params))
   })
   app.post('/api/cart', commerce('add_to_cart'))
   app.get('/api/cart', commerce('view_cart'))
@@ -113,7 +123,7 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
   app.post('/api/orders/cancel', commerce('cancel_order'))
 
   app.post('/mcp', async (req, res) => {
-    await handleMcp(req, res, db, res.locals.user.id, now)
+    await handleMcp(req, res, db, res.locals.user, now)
   })
   app.all('/mcp', (_req, res) => {
     res.set('Allow', 'POST').sendStatus(405)

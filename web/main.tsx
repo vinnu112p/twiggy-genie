@@ -150,12 +150,14 @@ function OrderRow({ order, send, busy }: { order: Order; send: Send; busy: boole
 }
 function Reply({
   turn,
+  signIn,
   active,
   send,
   chat,
   busy,
 }: {
   turn: Turn
+  signIn: () => void
   active: boolean
   send: Send
   chat: Chat
@@ -223,7 +225,14 @@ function Reply({
                 <strong>Total</strong>
                 <strong>{money(turn.review.total)}</strong>
               </div>
-              {active && chat.approval && (
+              {active && chat.guest && (
+                <div className="row">
+                  <button className="primary" disabled={busy} onClick={signIn}>
+                    Sign in to order <ArrowRight size={16} />
+                  </button>
+                </div>
+              )}
+              {active && !chat.guest && chat.approval && (
                 <div className="row">
                   <button
                     className="primary"
@@ -421,8 +430,10 @@ function App() {
     if ('message' in action) setInput('')
     try {
       await chatStream(action, (event) => {
-        if ('state' in event) setChat(event.state)
-        else if ('trace' in event)
+        if ('state' in event) {
+          setChat(event.state)
+          if (event.state.guest && event.state.turns.at(-1)?.signInRequired) setPanel('Account')
+        } else if ('trace' in event)
           setDraft((old) => old && { ...old, calls: [...old.calls, event.trace] })
         else if ('delta' in event)
           setDraft((old) => old && { ...old, text: old.text + event.delta })
@@ -439,6 +450,7 @@ function App() {
   }
   const welcome = !chat.turns.length && !draft
   const count = chat.cart.items.reduce((n, i) => n + i.quantity, 0)
+  const accountTitle = chat.guest ? (count ? 'Sign in to order' : 'Sign in') : 'Account'
   return (
     <div className="shell">
       <header>
@@ -471,8 +483,14 @@ function App() {
             {activeOrders ? <Bike size={20} /> : <History size={20} />}
             <span>Orders</span>
           </button>
-          <button aria-label="Account" className="avatar icon" onClick={() => setPanel('Account')}>
+          <button
+            aria-label={chat.guest ? 'Sign in' : 'Account'}
+            className={chat.guest ? 'avatar login' : 'avatar icon'}
+            disabled={busy}
+            onClick={() => setPanel('Account')}
+          >
             <UserRound size={20} />
+            {chat.guest && <span>Sign in</span>}
           </button>
         </nav>
       </header>
@@ -487,6 +505,7 @@ function App() {
                   <Reply
                     key={i}
                     turn={turn}
+                    signIn={() => setPanel('Account')}
                     active={i === chat.turns.length - 1}
                     busy={busy}
                     chat={chat}
@@ -581,8 +600,7 @@ function App() {
           </div>
           {welcome && <QuickPicks send={send} />}
           <div className="note">
-            {chat.mode === 'local' ? 'Local mode' : chat.mode === 'groq' ? 'Groq AI' : 'AI Gateway'}{' '}
-            <span>·</span> Simulated orders only
+            {chat.mode === 'groq' ? 'Groq AI' : 'Local mode'} <span>·</span> Simulated orders only
           </div>
         </section>
         <aside>
@@ -591,7 +609,7 @@ function App() {
       </main>
       <dialog
         ref={dialog}
-        aria-label={panel}
+        aria-label={panel === 'Account' ? accountTitle : panel}
         onCancel={() => setPanel(undefined)}
         onClick={(e) => {
           if (e.target === dialog.current) setPanel(undefined)
@@ -601,7 +619,7 @@ function App() {
           <div className="inside">
             {panel !== 'Your cart' && (
               <div className="line">
-                <h2>{panel}</h2>
+                <h2>{panel === 'Account' ? accountTitle : panel}</h2>
                 <button className="icon" onClick={() => setPanel(undefined)} aria-label="Close">
                   <X />
                 </button>
@@ -617,7 +635,9 @@ function App() {
                 }}
               />
             )}
-            {panel === 'Account' && <Account profile={profile} />}
+            {panel === 'Account' && (
+              <Account profile={profile} guest={chat.guest} checkout={count > 0} />
+            )}
             {panel === 'Your orders' && (
               <div className="orderList">
                 {chat.orders.length ? (
@@ -627,7 +647,16 @@ function App() {
                 ) : (
                   <>
                     <ReceiptText size={30} />
-                    <p>No orders in this session yet.</p>
+                    <p>{chat.guest ? 'Sign in to see your orders.' : 'No orders yet.'}</p>
+                    {chat.guest && (
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => setPanel('Account')}
+                      >
+                        Sign in
+                      </button>
+                    )}
                   </>
                 )}
               </div>

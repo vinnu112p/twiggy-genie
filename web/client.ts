@@ -5,20 +5,29 @@ import type { Profile } from '../server/auth/index.ts'
 const apiRoot = (import.meta.env.VITE_API_ORIGIN?.replace(/\/+$/, '') ?? '') + '/api/'
 
 export const initial: Profile = { city: 'Bengaluru', diet: 'veg', budget: 500, allergens: [] }
-export const token = () => sessionStorage.getItem('twiggy-token')
-export function remember(key: string, guest: boolean) {
-  sessionStorage.setItem('twiggy-token', key)
-  sessionStorage.setItem('twiggy-guest', String(guest))
-}
-export async function api<T>(path: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
+const token = () => sessionStorage.getItem('twiggy-token')
+export class CartConflict extends Error {}
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  method = body ? 'POST' : 'GET',
+  bearer = token(),
+): Promise<T> {
   const response = await fetch(apiRoot + path, {
     method,
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(bearer && { Authorization: 'Bearer ' + bearer }),
+    },
     body: JSON.stringify(body),
   })
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
-    if (response.status === 401 && path === 'profile') sessionStorage.removeItem('twiggy-token')
+    if (data.error === 'CART_CONFLICT') throw new CartConflict(data.message)
+    if (data.error === 'UNAUTHORIZED') {
+      sessionStorage.removeItem('twiggy-token')
+      throw Error('Your session expired. Reload to continue as a guest.')
+    }
     throw Error(
       data.message ??
         (response.status === 429
@@ -29,15 +38,23 @@ export async function api<T>(path: string, body?: unknown, method = body ? 'POST
   return response.status === 204 ? (undefined as T) : response.json()
 }
 export async function load() {
-  if (!token()) remember((await api<{ token: string }>('eval/token', initial)).token, true)
-  let profile: Profile
-  try {
-    profile = await api<Profile>('profile')
-  } catch (error) {
-    if (token()) throw error
-    throw Error('Your session expired. Reload to continue as a guest.')
+  // Older guest tabs used evaluator credentials. Never reuse them for browser checkout.
+  if (sessionStorage.getItem('twiggy-guest') === 'true') sessionStorage.removeItem('twiggy-token')
+  sessionStorage.removeItem('twiggy-guest')
+  if (!token()) {
+    const guest = await api<{ token: string }>('auth/guest', initial)
+    sessionStorage.setItem('twiggy-token', guest.token)
   }
-  return { profile, chat: await api<Chat>('chat') }
+  const profile = await api<Profile>('profile')
+  let chat = await api<Chat>('chat')
+  if (sessionStorage.getItem('twiggy-review')) {
+    sessionStorage.removeItem('twiggy-review')
+    if (!chat.guest && chat.cart.items.length)
+      await chatStream({ review: true }, (event) => {
+        if ('state' in event) chat = event.state
+      })
+  }
+  return { profile, chat }
 }
 export async function chatStream(action: Action, onEvent: (event: Event) => void) {
   const response = await fetch(apiRoot + 'chat', {
@@ -45,7 +62,8 @@ export async function chatStream(action: Action, onEvent: (event: Event) => void
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
     body: JSON.stringify(action),
   })
-  if (!response.ok || !response.body) throw Error('Chat is unavailable. Refresh before trying again.')
+  if (!response.ok || !response.body)
+    throw Error('Chat is unavailable. Refresh before trying again.')
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let leftover = '',
     done = false

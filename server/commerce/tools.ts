@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Database } from '../db/index.ts'
-import type { Profile } from '../auth/index.ts'
+import type { Identity, Profile } from '../auth/index.ts'
 import { menu, menuInput, menuOutput, search, searchInput, searchOutput } from './catalogue.ts'
 import {
   cartOutput,
@@ -31,7 +31,7 @@ function tool<I extends z.ZodObject, O extends z.ZodObject>(
     readOnly,
     inputSchema,
     outputSchema,
-    async run(db: Database, userId: string, now: () => number, args: unknown) {
+    async run(db: Database, { id: userId, guest }: Identity, now: () => number, args: unknown) {
       const input = inputSchema.parse(args)
       return db.transaction(async (query) => {
         // Read the latest profile under a shared lock before touching the cart.
@@ -39,7 +39,7 @@ function tool<I extends z.ZodObject, O extends z.ZodObject>(
           'SELECT profile FROM users WHERE id=$1 FOR SHARE',
           [userId],
         )
-        const result = await execute({ query, userId, profile, now }, input)
+        const result = await execute({ query, userId, profile, now, guest }, input)
         return outputSchema.parse(result)
       })
     },

@@ -14,7 +14,13 @@ import {
 } from './catalogue.ts'
 
 type Basket = { version: number; quantities: Record<string, number> }
-export type Context = { query: Query; userId: string; profile: Profile; now: () => number }
+export type Context = {
+  query: Query
+  userId: string
+  profile: Profile
+  now: () => number
+  guest: boolean
+}
 const dishId = z.string().regex(/^D\d{4}$/)
 export const editInput = z.strictObject({
   limits: limitsSchema.optional(),
@@ -71,7 +77,9 @@ export const placeOutput = z.object({
 })
 
 async function lockCart(c: Context) {
-  const [basket] = await c.query<Basket>('SELECT * FROM carts WHERE user_id=$1 FOR UPDATE', [c.userId])
+  const [basket] = await c.query<Basket>('SELECT * FROM carts WHERE user_id=$1 FOR UPDATE', [
+    c.userId,
+  ])
   return basket
 }
 
@@ -111,7 +119,9 @@ async function summarize(
     }
   })
   const total = items.reduce((sum, item) => sum + item.subtotal, 0)
-  const eta_minutes = restaurant ? prep + travel(restaurant, await destination(c.query, c.profile)) : 0
+  const eta_minutes = restaurant
+    ? prep + travel(restaurant, await destination(c.query, c.profile))
+    : 0
   if (validate && limits?.max_total !== undefined && total > limits.max_total)
     throw new AppError('OVER_LIMIT', 'This edit exceeds your spending limit.')
   if (validate && limits?.max_eta_minutes && eta_minutes > limits.max_eta_minutes)
@@ -131,11 +141,50 @@ export async function viewCart(c: Context) {
   return summarize(c, await lockCart(c), false)
 }
 
+export async function transferGuestCart(
+  query: Query,
+  guestId: string,
+  userId: string,
+  limits: unknown,
+) {
+  const [{ profile }] = await query<{ profile: Profile }>(
+    'SELECT profile FROM users WHERE id=$1 FOR SHARE',
+    [userId],
+  )
+  const [source] = await query<Basket>('SELECT * FROM carts WHERE user_id=$1 FOR UPDATE', [guestId])
+  if (!Object.keys(source.quantities).length) return false
+  const account = { query, userId, profile, guest: false, now: Date.now }
+  const cart = await lockCart(account)
+  if (Object.keys(cart.quantities).length)
+    throw new AppError(
+      'CART_CONFLICT',
+      'Your account already has a cart. Both carts are unchanged.',
+      409,
+    )
+  try {
+    await summarize(account, source, true, limitsSchema.parse(limits))
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error
+    throw new AppError(
+      'CART_CONFLICT',
+      'These items no longer match your delivery or food preferences. Edit your guest cart to continue.',
+      409,
+    )
+  }
+  await query('UPDATE carts SET quantities=$1, version=version+1 WHERE user_id=$2', [
+    JSON.stringify(source.quantities),
+    userId,
+  ])
+  await query("UPDATE carts SET quantities='{}', version=version+1 WHERE user_id=$1", [guestId])
+  return true
+}
+
 export async function editCart(c: Context, input: z.infer<typeof editInput>) {
   const basket = await lockCart(c)
   const lines = basket.quantities
   const { action = 'add', dish_id: id, quantity, replace_dish_id: old } = input
-  if (action !== 'swap' && old) throw new AppError('INVALID_EDIT', 'Only swaps take a replacement ID.')
+  if (action !== 'swap' && old)
+    throw new AppError('INVALID_EDIT', 'Only swaps take a replacement ID.')
   if (action === 'remove') {
     if (!lines[id]) throw new AppError('NOT_IN_CART', 'The item is not in your cart.')
     delete lines[id]
@@ -186,13 +235,20 @@ export async function place(
   c: Context,
   input: z.infer<typeof placeInput>,
 ): Promise<z.infer<typeof placeOutput>> {
+  if (c.guest)
+    throw new AppError('SIGN_IN_REQUIRED', 'Sign in or create an account to place an order.', 403)
   const basket = await lockCart(c)
   const id = input.confirmation_id
   const [record] = await c.query<PreviewRow>(
     'SELECT * FROM previews WHERE user_id=$1 AND id=$2 FOR UPDATE',
     [c.userId, id],
   )
-  if (!record || record.consumed || record.version !== basket.version || record.expires_ms <= c.now())
+  if (
+    !record ||
+    record.consumed ||
+    record.version !== basket.version ||
+    record.expires_ms <= c.now()
+  )
     throw new AppError('INVALID_PREVIEW', 'Preview is unavailable. Review the cart again.', 409)
   const cart = await summarize(c, basket, true)
   // Compare by value using jsonb so object key ordering cannot invalidate a valid preview.
@@ -200,7 +256,8 @@ export async function place(
     'SELECT snapshot=$1::jsonb AS same FROM previews WHERE id=$2',
     [JSON.stringify(cart), id],
   )
-  if (!check.same) throw new AppError('CART_CHANGED', 'Prices or delivery details have changed.', 409)
+  if (!check.same)
+    throw new AppError('CART_CHANGED', 'Prices or delivery details have changed.', 409)
   if (cart.requires_second_confirmation) {
     if (!record.challenge) {
       const challenge = randomUUID()
@@ -228,22 +285,38 @@ export async function place(
   return { status: 'PLACED', total: cart.total, order_id }
 }
 
+type StoredOrder = { id: string; snapshot: Cart; placed_ms: number; cancelled: boolean }
+
+export async function recentOrders(query: Query, userId: string) {
+  const orders = await query<StoredOrder>(
+    'SELECT * FROM orders WHERE user_id=$1 ORDER BY placed_ms DESC LIMIT 10',
+    [userId],
+  )
+  return orders.map((row) => orderSummary(row, Date.now()))
+}
+
 export async function order(
   c: Context,
   id: string,
   cancel: boolean,
 ): Promise<z.infer<typeof orderOutput>> {
-  const [row] = await c.query<{ snapshot: Cart; placed_ms: number; cancelled: boolean }>(
+  const [row] = await c.query<StoredOrder>(
     'SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE',
     [id, c.userId],
   )
   if (!row) throw new AppError('NOT_FOUND', 'Order not found.', 404)
-  const seconds = (c.now() - row.placed_ms) / 1000
+  const now = c.now()
   if (cancel && !row.cancelled) {
-    if (seconds >= 45) throw new AppError('TOO_LATE', 'Preparation has already started.', 409)
+    if (now - row.placed_ms >= 45000)
+      throw new AppError('TOO_LATE', 'Preparation has already started.', 409)
     await c.query('UPDATE orders SET cancelled=true WHERE id=$1', [id])
     row.cancelled = true
   }
+  return orderSummary(row, now)
+}
+
+function orderSummary(row: StoredOrder, now: number): z.infer<typeof orderOutput> {
+  const seconds = (now - row.placed_ms) / 1000
   const status = row.cancelled
     ? 'CANCELLED'
     : seconds < 15
@@ -256,7 +329,7 @@ export async function order(
             ? 'OUT_FOR_DELIVERY'
             : 'DELIVERED'
   return {
-    order_id: id,
+    order_id: row.id,
     status,
     total: row.snapshot.total,
     placed_at: new Date(row.placed_ms).toISOString(),

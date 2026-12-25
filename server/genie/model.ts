@@ -77,11 +77,11 @@ No action can confirm a payment, place an order, change a profile or bypass an a
 
 export function createPlanner(env: NodeJS.ProcessEnv, transport?: typeof fetch): Planner | undefined {
   const key = env.GROQ_API_KEY?.trim()
-  const provider = key ? 'groq' : 'gateway'
-  if (!key && !(env.AI_GATEWAY_API_KEY && env.GENIE_MODEL)) return undefined
-  const model = key ? env.GROQ_MODEL?.trim() || defaultGroq : env.GENIE_MODEL!
+  if (!key) return undefined
+  const provider = 'groq'
+  const model = env.GROQ_MODEL?.trim() || defaultGroq
   const agent = new ToolLoopAgent({
-    model: key ? createGroq({ apiKey: key, fetch: transport })(model) : model,
+    model: createGroq({ apiKey: key, fetch: transport })(model),
     instructions,
     tools: {
       plan: tool({
@@ -93,14 +93,12 @@ export function createPlanner(env: NodeJS.ProcessEnv, transport?: typeof fetch):
     stopWhen: isStepCount(1),
     maxRetries: 0,
     maxOutputTokens: 800,
-    providerOptions: key
-      ? {
-          groq: {
-            parallelToolCalls: false,
-            ...(model.startsWith('openai/gpt-oss-') ? { reasoningEffort: 'low' } : {}),
-          },
-        }
-      : undefined,
+    providerOptions: {
+      groq: {
+        parallelToolCalls: false,
+        ...(model.startsWith('openai/gpt-oss-') ? { reasoningEffort: 'low' } : {}),
+      },
+    },
   })
   return {
     provider,
@@ -121,7 +119,7 @@ export function createPlanner(env: NodeJS.ProcessEnv, transport?: typeof fetch):
         const { inputTokens, outputTokens } = result.totalUsage
         Object.assign(usage, { inputTokens, outputTokens })
         // List-price estimate only. Never report unknown rates or missing counts as zero.
-        const rate = provider === 'groq' ? rates[model] : undefined
+        const rate = rates[model]
         if (rate && inputTokens !== undefined && outputTokens !== undefined)
           usage.estimatedUsd = (inputTokens * rate[0] + outputTokens * rate[1]) / 1_000_000
         const [call] = result.toolCalls

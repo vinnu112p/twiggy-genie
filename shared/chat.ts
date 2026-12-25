@@ -18,7 +18,7 @@ export type Pick = {
 }
 export type Trace = { name: ToolName; ms: number; ok: boolean }
 export type ModelUsage = {
-  provider: 'groq' | 'gateway'
+  provider: 'groq'
   model: string
   ms: number
   inputTokens?: number
@@ -32,15 +32,17 @@ export type Turn = {
   calls: Trace[]
   options?: Pick[]
   review?: Cart
+  signInRequired?: boolean
   order?: Order
   usage?: ModelUsage
 }
 export type Chat = {
+  guest: boolean
   turns: Turn[]
   cart: Cart
   orders: Order[]
   approval?: string
-  mode: 'local' | 'groq' | 'gateway'
+  mode: 'local' | 'groq'
   limits: Limits
 }
 export type Event = { trace: Trace } | { delta: string } | { state: Chat } | { error: string }

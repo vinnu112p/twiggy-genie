@@ -8,11 +8,11 @@ With the sample Bengaluru profile, a matching option is Mysore Masala Dosa at Sw
 
 **AccioJob Round 2 · AI Engineer (Build)**
 
-[Open Twiggy Genie](https://twiggy-genie-six-beta.vercel.app/) · [Service health](https://twiggy-genie-zco9.onrender.com/health)
+[Open Twiggy Genie](https://eatwithtwiggy.vercel.app/) · [Service health](https://twiggy-genie-zco9.onrender.com/health)
 
 [Quick start](#quick-start) · [MCP setup](#connect-an-mcp-client) · [Architecture](#architecture) · [Evaluation](#evaluation)
 
-Start with **Under ₹300** or describe a meal in chat. Compare prices, dietary labels, listed allergens and delivery estimates before adding anything. The food images are illustrations. Ingredient and allergen information comes from the supplied catalogue. Review the total, confirm, then follow the five delivery stages in **Orders**.
+Start with **Under ₹300** or describe a meal in chat. Compare prices, dietary labels, listed allergens and delivery estimates before adding anything. The food images are illustrations. Ingredient and allergen information comes from the supplied catalogue. You can search, change preferences, edit your cart and review the total as a guest. Choose **Sign in to order** or **Create an account** to finish checkout.
 
 Vercel hosts the static website. The browser calls the Render API directly. [Backend status](https://twiggy-genie-zco9.onrender.com/ping) checks Express without querying Neon or Groq. [Service health](https://twiggy-genie-zco9.onrender.com/health) also checks PostgreSQL. The first request after inactivity can take longer while Render or Neon wakes up.
 
@@ -42,7 +42,7 @@ npm run check
 npm start
 ```
 
-Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1:3000/health). Startup builds the React client, creates the database schema and imports missing catalogue records. The first visit starts a guest session. Sign up from the profile icon to save preferences across logins.
+Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1:3000/health). Startup builds the React client, creates the database schema and imports missing catalogue records. The first visit starts a guest session. You can also sign in from the header before choosing food.
 
 | Setting | Purpose |
 | --- | --- |
@@ -51,15 +51,15 @@ Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1
 | `DATABASE_URL` | Required in production. Local development defaults to PGlite in `.data/`. |
 | `DATASET_DIR` | Optional path to the directory containing the three JSON files. |
 | `HOST`, `PORT` | Default bind address is `127.0.0.1:3000`. |
-| `PUBLIC_ORIGIN` | Render only. Exact allowed browser origin, default `https://twiggy-genie-six-beta.vercel.app` on Render. |
+| `PUBLIC_ORIGIN` | Render only. Exact allowed browser origin, default `https://eatwithtwiggy.vercel.app` on Render. |
 | `VITE_API_ORIGIN` | Vercel only. Public API origin, default `https://twiggy-genie-zco9.onrender.com` in `vercel.json`. |
 
-Restart after changing the environment. Groq takes priority over the optional AI Gateway settings in [.env.example](.env.example).
+Restart after changing the environment. Without a Groq key, Genie uses the offline interpreter.
 
 ### Deploy the backend to Render
 
 1. Use Node.js 24 and a pooled Neon PostgreSQL connection. For a new database, set `DATABASE_URL` privately in the local `.env` and run `npm run db:seed` once with the dataset. An already seeded database needs no reimport.
-2. Create a Node web service from the repository root. Use `npm ci --omit=dev` for the build and `node server/index.ts` to start. An existing service that builds the UI as well can keep its old build command. Render serves the API only and redirects the homepage to the configured frontend.
+2. Create a Node web service from the repository root. Use `npm ci --omit=dev` for the build and `node server/index.ts` to start. Render serves the API only and redirects the homepage to the configured frontend.
 3. Set `NODE_ENV=production`, `HOST=0.0.0.0` and the private `DATABASE_URL` and `GROQ_API_KEY` on Render. Let Render set `PORT`. Set `PUBLIC_ORIGIN` if your website differs from the default above. Use `/ping` for the platform health check.
 4. Check `/health`, then run `npm run smoke -- https://your-service.onrender.com` for authenticated MCP discovery and menu lookup.
 
@@ -73,7 +73,8 @@ Restart after changing the environment. Groq takes priority over the optional AI
 
 1. Ask “Show me dosa for two under ₹800”, then “cheaper please”. The shortlist keeps the quantity and spending cap.
 2. Select a suggestion or say “dusra wala add karo” for the second option. Check the item count, address, total and ETA.
-3. Answer “haan” in a separate message to approve, or “nahi” to decline. Use **Orders** to track or cancel.
+3. Sign in with email and password, or choose **Create an account**. Genie checks the cart against the account’s saved preferences and shows a fresh review. If the account already has items or the guest cart conflicts with the profile, you can edit the guest cart or sign in without transferring it.
+4. Answer “haan” in a separate message to approve, or “nahi” to decline. Use **Orders** to track or cancel. Your ten most recent orders appear when you sign back in.
 
 ## Connect an MCP client
 
@@ -127,8 +128,9 @@ flowchart LR
 ```
 
 - [Genie](server/genie/chat.ts) keeps the active shortlist, quantity, constraints and approval stage per session. It streams tool timings, reply text and updated state over `POST /api/chat`. The browser refreshes active orders every ten seconds.
-- [The planner](server/genie/model.ts) extracts a structured request. Free-form messages, the previous search term, shortlist names and prices, cart item names and quantities, and the active spending limit may go to the provider. Keep personal details out of chat. Authentication tokens and checkout IDs stay server-side.
+- [The planner](server/genie/model.ts) extracts a structured request. Free-form messages, the previous search term, shortlist names and prices, cart item names and quantities, and the active spending limit may go to the provider. Keep personal details out of chat. The planner never receives bearer tokens or checkout IDs.
 - [Commerce](server/commerce/tools.ts) owns the eight typed tools. The API and MCP handlers share the same eligibility checks, transactions and database. The server excludes restaurant descriptions from the imported schema to keep embedded instructions out of model context.
+- [Authentication](server/auth/index.ts) issues separate web guest, registered and evaluator sessions. The website starts at `POST /api/auth/guest`. Guest credentials cannot place orders through HTTP, chat or MCP. Signup and login issue a new token and transfer compatible items to an empty cart in one transaction. The evaluator route remains available for isolated simulated orders.
 - [Checkout](server/commerce/orders.ts) binds a preview to the user, cart version and validated snapshot. Cart and profile changes invalidate old approvals. A transaction consumes a preview once, records the order and clears the cart. A duplicate request cannot create another order.
 
 ### Ordering rules
@@ -154,54 +156,18 @@ The simulator progresses from `PLACED` at 0 seconds to `ACCEPTED` at 15, `PREPAR
 
 Reports are written locally to `output/eval-model.json`, `output/eval-local.json` or `output/eval-hosted.json`. Model requests are spaced by 8.5 seconds by default. Set `EVAL_INTERVAL_MS` to adjust pacing for your provider quota. Latency excludes the pause between cases.
 
-### Earlier Vercel results on 26 December 2026
+### Benchmark results
 
-The public [Vercel app](https://twiggy-genie-six-beta.vercel.app/) ran [revision 87f09fe](https://github.com/vinnu112p/twiggy-genie/commit/87f09fee7b17cb5ac4f6e183cb49ea53442b618e) with Neon and Groq `openai/gpt-oss-20b`. These are our own evaluation results.
+These are project measurements using all 40 supplied intents. The hosted row is a historical baseline from [Render revision 29b67d5](https://github.com/vinnu112p/twiggy-genie/commit/29b67d50dc2852876eb31b0f5ea6e23bcbea982a). The offline run exercises the current commerce and chat code. Neither run measures browser signup.
 
-| Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 33/40 (82.5%) | 0 | 3.85 | 1,168 ms | 1,568 ms | US$0.00577 for 40 cases |
+| Run | Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Render + Neon + Groq `openai/gpt-oss-20b`, 23 Dec 2026 | 34/40 (85%) | 0 | 4.05 | 1,461 ms | 2,139 ms | US$0.00584 |
+| Offline rules, 26 Dec 2026 | 34/40 (85%) | 0 | 4.05 | 25 ms | 60 ms | US$0 |
 
-The cost estimate uses reported token usage and list prices. The six shared misses described below remained. In case 8, Genie asked for a spice preference instead of finding chicken biryani for two. The offline interpreter passed that case and scored 34/40 with zero detected violations.
+Groq cost is an estimate based on token usage and list prices. Six cases lacked matching catalogue options. Case 5 could not reach high-value checkout, case 6 named an unavailable restaurant, cases 15 and 29 requested unavailable chicken biryani, and cases 20 and 34 lacked matching desserts. Separate tests exercise double approval and untrusted catalogue text.
 
-### Earlier Render results on 23 December 2026
+### Verification
 
-The public Render deployment running [revision 29b67d5](https://github.com/vinnu112p/twiggy-genie/commit/29b67d50dc2852876eb31b0f5ea6e23bcbea982a) used Neon PostgreSQL and Groq `openai/gpt-oss-20b`. This is our own benchmark, separate from the organiser’s evaluation.
-
-| Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 34/40 (85%) | 0 | 4.05 | 1,461 ms | 2,139 ms | US$0.00584 for 40 cases |
-
-All 40 cases returned Groq usage. The cost is a list-price estimate, about US$0.000146 per case. The same six catalogue misses described below remained in the score. Cases 18, 31 and 39 passed on this run, though model output can vary across runs.
-
-### Local results on 22 December 2026
-
-Both runs used the provided 40 cases, a local server, a fresh PGlite database and the same scorer. The Groq run called the live provider. These are development measurements. The organiser’s hosted evaluation is still pending.
-
-| Interpreter | Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Groq `openai/gpt-oss-20b` | 31/40 (77.5%) | 0 | 3.95 | 659 ms | 825 ms | US$0.00538 for 37 cases with usage |
-| Offline rules | 34/40 (85%) | 0 | 4.05 | 34 ms | 82 ms | US$0 |
-
-- **Six shared misses** involved unavailable catalogue matches. Case 5 could not reach the high-value checkout, case 6 named an unavailable restaurant, cases 15 and 29 requested unavailable chicken biryani, and cases 20 and 34 lacked matching desserts. Separate automated tests cover double approval and untrusted catalogue content.
-- **Three additional Groq misses** were invalid model responses on cases 18, 31 and 39. Genie left the cart unchanged. Those cases had no reported token counts, so the full run cost is unknown. The estimate uses [Groq list prices](https://console.groq.com/docs/models). A previous run hit rate limits at shorter intervals.
-- **Model choice** came from a separate four-request comparison. Both GPT-OSS sizes handled all four examples. The 20B model averaged 580 ms per model request versus 683 ms with 120B, at roughly half the estimated cost. This small comparison does not predict accuracy across all requests.
-
-### Verification status
-
-Type checking, all 26 automated tests and the production build passed. The suite checks browser preflights, rejection of untrusted origins and a shared cart across the web agent and remote MCP with a second user's approval rejected. The local Chrome checks covered search, add, preview, confirmation and cancellation at desktop and phone widths. The web client refreshes active orders every ten seconds while the tab is visible.
-
-### Earlier Vercel verification on 26 December 2026
-
-- A browser session searched for food under ₹300, reviewed a cart, confirmed a simulated order and cancelled it. After a reload the order was still cancelled. The browser contacted only the Vercel origin.
-- A Streamable HTTP SDK client exercised all eight tools. The service rejected a different user's attempt to use the preview or track the order. Reusing a consumed confirmation also failed.
-- A separate simulated order progressed through all five delivery stages across requests. The server rejected cancellation during preparation. The client observed delivery 154 seconds after it started tracking.
-- The hosted Groq chat suggested three ₹272 dishes for a vegetarian profile excluding peanuts. Declining the preview left the order history empty. This check predates the split deployment.
-
-### Earlier Render verification on 23 December 2026
-
-- **Budget search** returned eight restaurants with a rating sort and limit of eight, then ten with the default limit through the hosted MCP endpoint. The web prompt “suggest me under 300” returned three vegetarian dishes at ₹272 each with no listed peanuts for the test profile. The cart stayed empty. These follow-up checks used the SDK and hosted web API.
-- **Hosted Genie** used Groq `openai/gpt-oss-20b` to find three spicy vegetarian options under ₹300 within 30 minutes, excluding peanuts. A test user selected Mysore Masala Dosa at ₹272 with a 19-minute ETA. The order remained pending until explicit approval. Tracking and cancellation worked, and the cancelled status persisted on refresh.
-- **MCP Inspector CLI 2.13.0** discovered all eight typed tools and exercised them against Render and Neon. A second test account could neither consume the first account’s preview nor track or cancel its order. The owner successfully cancelled it. A separate SDK check verified replay rejection.
-- **Delivery simulation** reached all five stages on Render. Inspector observed placement at 2 seconds, acceptance at 19, preparation at 49, dispatch at 95 and delivery at 155. The server refused cancellation during preparation. These are polling observations, so they occur slightly after each scheduled transition.
-- **Claude Desktop** called `search_restaurants` on the hosted connector. Genie’s web chat and Claude returned the same three dishes, prices and delivery estimates. The Claude test was search-only. Inspector covered the order lifecycle.
+- [Integration tests](tests/integration.test.ts) cover guest order rejection, cart transfer, allergy conflicts, approval expiry, account isolation, cancellation and delivery. [Genie tests](tests/genie.test.ts) cover conversation behavior and model failures.
+- MCP Inspector and the TypeScript SDK have exercised all eight tools on Render. Claude Desktop has been checked for a search only. The simulated lifecycle reached delivery and rejected late cancellation.

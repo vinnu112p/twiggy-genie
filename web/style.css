@@ -810,6 +810,9 @@ details span {
 .orderList > p {
   margin-top: 12px;
 }
+.orderList > .primary {
+  margin-top: 16px;
+}
 .order p {
   font-size: 14px;
   color: var(--muted);
@@ -1032,12 +1035,16 @@ input[type='checkbox'] {
     width: 36px;
     padding: 0;
   }
-  .orders span {
+  .orders span,
+  .login span {
     display: none;
   }
-  .avatar.icon {
+  .avatar.icon,
+  .avatar.login {
     min-height: 34px;
     width: 34px;
+    padding: 0;
+    border-radius: 50%;
   }
   main {
     padding-inline: 14px;

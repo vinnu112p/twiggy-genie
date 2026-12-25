@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Profile } from '../server/auth/index.ts'
-import { api, remember } from './client.ts'
+import { api, CartConflict } from './client.ts'
 export const diets = {
   veg: 'Vegetarian',
   nonveg: 'Non-vegetarian',
@@ -86,17 +86,19 @@ export function Preferences({
       </div>
       <fieldset>
         <legend>Allergens to avoid</legend>
-        {(['peanut', 'dairy', 'egg', 'soy', 'tree_nut', 'shellfish', 'gluten'] as const).map((a) => (
-          <label key={a}>
-            <input
-              type="checkbox"
-              name="allergen"
-              value={a}
-              defaultChecked={profile.allergens.includes(a)}
-            />
-            {a.replace('_', ' ')}
-          </label>
-        ))}
+        {(['peanut', 'dairy', 'egg', 'soy', 'tree_nut', 'shellfish', 'gluten'] as const).map(
+          (a) => (
+            <label key={a}>
+              <input
+                type="checkbox"
+                name="allergen"
+                value={a}
+                defaultChecked={profile.allergens.includes(a)}
+              />
+              {a.replace('_', ' ')}
+            </label>
+          ),
+        )}
       </fieldset>
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy}>
@@ -106,11 +108,20 @@ export function Preferences({
   )
 }
 
-export function Account({ profile }: { profile: Profile }) {
+export function Account({
+  profile,
+  guest,
+  checkout,
+}: {
+  profile: Profile
+  guest: boolean
+  checkout: boolean
+}) {
   const [signup, setSignup] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  if (sessionStorage.getItem('twiggy-guest') !== 'true')
+  if (!guest)
     return (
       <div className="fields">
         <p>Signed in · {profile.city}</p>
@@ -137,23 +148,31 @@ export function Account({ profile }: { profile: Profile }) {
       onSubmit={async (e) => {
         e.preventDefault()
         setBusy(true)
-        const data = Object.fromEntries(new FormData(e.currentTarget))
+        const form = new FormData(e.currentTarget)
+        const data = { email: form.get('email'), password: form.get('password') }
         try {
-          const result = await api<{ token: string }>(
+          const result = await api<{ token: string; transferred?: boolean }>(
             'auth/' + (signup ? 'signup' : 'login'),
             signup ? { ...data, profile } : data,
+            'POST',
+            form.has('skipCart') ? null : undefined,
           )
-          remember(result.token, false)
+          sessionStorage.setItem('twiggy-token', result.token)
+          if (result.transferred) sessionStorage.setItem('twiggy-review', 'true')
           location.reload()
         } catch (e) {
+          setConflict(e instanceof CartConflict)
           setError((e as Error).message)
           setBusy(false)
         }
       }}
     >
       <p>
-        Guest carts and orders stay with the guest session.{' '}
-        {signup ? 'Your current preferences will carry over.' : 'Sign in to use your saved profile.'}
+        {checkout
+          ? 'We’ll bring your cart with you. Review and confirm it after signing in.'
+          : signup
+            ? 'Your current preferences will carry over.'
+            : 'Sign in to use your saved preferences.'}
       </p>
       <label>
         Email
@@ -172,14 +191,21 @@ export function Account({ profile }: { profile: Profile }) {
         />
       </label>
       {error && <p role="alert">{error}</p>}
+      {conflict && !signup && (
+        <label>
+          <input type="checkbox" name="skipCart" /> Sign in without my guest cart
+        </label>
+      )}
       <button className="primary" disabled={busy}>
-        {signup ? 'Create account' : 'Sign in'}
+        {busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}
       </button>
       <button
         type="button"
         className="link"
+        disabled={busy}
         onClick={() => {
           setSignup(!signup)
+          setConflict(false)
           setError('')
         }}
       >

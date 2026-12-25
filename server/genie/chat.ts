@@ -23,7 +23,7 @@ const action = z.union([
   z.strictObject({ track: z.uuid() }),
   z.strictObject({ cancel: z.uuid() }),
 ])
-type Context = Omit<Chat, 'cart' | 'approval' | 'mode'> & {
+type Context = Omit<Chat, 'cart' | 'approval' | 'mode' | 'guest'> & {
   pending?: { key: string; confirmation_id: string; challenge?: string; total: number }
   choices?: Pick[]
   search?: Partial<Plan>
@@ -53,7 +53,7 @@ const failures: Record<string, string> = {
 
 function connect(trace: (t: Trace) => void) {
   const client = new Client({ name: 'genie-web', version: '0.1.0' })
-  // A serverless request has no stable localhost listener. Keep MCP inside this invocation.
+  // Use the same authenticated tools as remote clients without a second HTTP hop.
   const [transport, serverTransport] = InMemoryTransport.createLinkedPair()
   let count = 0
   const call: Call = async <K extends ToolName>(name: K, args: Record<string, unknown> = {}) => {
@@ -63,7 +63,9 @@ function connect(trace: (t: Trace) => void) {
     try {
       const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 6000 })
       if (result.isError) {
-        const code = Array.isArray(result.content) ? String(result.content[0]?.text).split(':')[0] : ''
+        const code = Array.isArray(result.content)
+          ? String(result.content[0]?.text).split(':')[0]
+          : ''
         throw new AppError(
           code,
           failures[code] ?? 'That action was unavailable. Check the cart before trying again.',
@@ -86,6 +88,7 @@ async function respond(
   profile: Profile,
   call: Call,
   cart: Cart,
+  guest: boolean,
   planner?: Planner,
 ): Promise<string> {
   const pending = state.pending
@@ -115,6 +118,12 @@ async function respond(
   ) {
     const approve = 'decision' in input ? input.decision === 'yes' : !/^(no|nahi|decline)/.test(say)
     turn.user = msg || (approve ? 'Yes, confirm' : 'No, go back')
+    if (guest && state.turns.at(-1)?.review) {
+      if (!approve) return 'Checkout stopped. Your items are still in the cart.'
+      turn.signInRequired = true
+      turn.review = cart
+      return 'Sign in or create an account, then review your order again.'
+    }
     if (!pending || ('decision' in input && pending.key !== input.approval))
       return 'There’s no current approval request. Review your cart before ordering.'
     if (!approve)
@@ -128,7 +137,8 @@ async function respond(
     if (result.status === 'SECOND_CONFIRMATION_REQUIRED') {
       state.pending = { ...pending, key: randomUUID(), challenge: result.challenge }
       turn.review = cart
-      if (hi) return 'Total ₹2,000 se zyada hai. ₹' + result.total + ' ka order dobara confirm karein?'
+      if (hi)
+        return 'Total ₹2,000 se zyada hai. ₹' + result.total + ' ka order dobara confirm karein?'
       return (
         'The total is above ₹2,000. Please confirm again to place this ₹' + result.total + ' order.'
       )
@@ -172,15 +182,30 @@ async function respond(
       return status[order.status] + ' · #' + order_id.slice(0, 8)
     }
     return (
-      'Order ' + order_id.slice(0, 8) + ' is ' + order.status.toLowerCase().replaceAll('_', ' ') + '.'
+      'Order ' +
+      order_id.slice(0, 8) +
+      ' is ' +
+      order.status.toLowerCase().replaceAll('_', ' ') +
+      '.'
     )
   }
   async function review() {
     const { confirmation_id, expires_at, address, city, ...summary } = await call('preview_order', {
       limits: state.limits,
     })
-    state.pending = { key: randomUUID(), confirmation_id, total: summary.total }
     turn.review = summary
+    if (guest)
+      return hi
+        ? city +
+            ' mein delivery lagbhag ' +
+            summary.eta_minutes +
+            ' min mein hogi. Order ke liye sign in karein.'
+        : 'Delivery to ' +
+            city +
+            ' in about ' +
+            summary.eta_minutes +
+            ' minutes. Sign in or create an account to continue.'
+    state.pending = { key: randomUUID(), confirmation_id, total: summary.total }
     if (hi)
       return (
         (summary.above_budget ? 'Yeh aapke ₹' + profile.budget + ' ke budget se zyada hai. ' : '') +
@@ -193,7 +218,9 @@ async function respond(
         ' ka simulated order confirm karein?'
       )
     return (
-      (summary.above_budget ? 'This exceeds your default budget of ₹' + profile.budget + '. ' : '') +
+      (summary.above_budget
+        ? 'This exceeds your default budget of ₹' + profile.budget + '. '
+        : '') +
       'Deliver to ' +
       (address ? address + ', ' : '') +
       city +
@@ -263,9 +290,8 @@ async function respond(
     state.limits.max_total = Number(revised[1])
     return edit(overBudget.edit)
   }
-  const choice = /^(?:add |order )?(?:the )?(first|second|third|1|2|3)(?: one)?(?: add| order)?$/.exec(
-    say,
-  )
+  const choice =
+    /^(?:add |order )?(?:the )?(first|second|third|1|2|3)(?: one)?(?: add| order)?$/.exec(say)
   if (choice || 'add' in input) {
     const number = choice?.[1] ?? ''
     const ordinals: Record<string, number> = { first: 1, second: 2, third: 3 }
@@ -342,7 +368,8 @@ async function respond(
     const next = results.restaurants[0]?.matches.find(
       (d) => !cart.items.some((i) => i.dish_id === d.id),
     )
-    if (!next) return 'Nothing milder fits at this restaurant. Would you like to keep the current dish?'
+    if (!next)
+      return 'Nothing milder fits at this restaurant. Would you like to keep the current dish?'
     return edit({ action: 'swap', dish_id: next.id, replace_dish_id: line.dish_id })
   }
 
@@ -469,7 +496,7 @@ async function respond(
 export function chat(db: Database, planner?: Planner, now = Date.now): RequestHandler {
   return async (req, res) => {
     const input = req.method === 'POST' ? action.parse(req.body) : undefined
-    const { digest, profile, id } = res.locals.user
+    const { digest, profile, id, guest } = res.locals.user
     if (busy.has(id)) throw new AppError('BUSY', 'Another request is in progress.', 409)
     busy.add(id)
     const turn: Turn = { user: '', text: '', calls: [] }
@@ -483,7 +510,7 @@ export function chat(db: Database, planner?: Planner, now = Date.now): RequestHa
       }
     })
     try {
-      const server = createMcpServer(db, id, now)
+      const server = createMcpServer(db, res.locals.user, now)
       await server.connect(serverTransport)
       const [saved] = await db.query<{ state: Context }>(
         'SELECT state FROM conversations WHERE session_digest=$1',
@@ -501,7 +528,7 @@ export function chat(db: Database, planner?: Planner, now = Date.now): RequestHa
       }
       if (input) {
         try {
-          turn.text = await respond(input, state, turn, profile, call, cart, planner)
+          turn.text = await respond(input, state, turn, profile, call, cart, guest, planner)
         } catch (error) {
           delete state.pending
           turn.text =
@@ -518,6 +545,7 @@ export function chat(db: Database, planner?: Planner, now = Date.now): RequestHa
         for (const delta of turn.text.match(/\S+\s*/g) ?? []) emit({ delta })
       }
       const result: Chat = {
+        guest,
         cart,
         turns: state.turns,
         orders: state.orders,

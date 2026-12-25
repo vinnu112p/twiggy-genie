@@ -34,9 +34,11 @@ test('hosted startup never falls back to embedded PostgreSQL', async () => {
 })
 
 test('Render serves the API only and allows browser calls from the production frontend', async (t) => {
-  const frontend = 'https://twiggy-genie-six-beta.vercel.app'
+  const frontend = 'https://eatwithtwiggy.vercel.app'
   const backend = createApp(db, () => clock, undefined, { RENDER: 'true' }).listen(0, '127.0.0.1')
-  t.after(() => { backend.close() })
+  t.after(() => {
+    backend.close()
+  })
   await once(backend, 'listening')
   const address = backend.address()
   assert(address && typeof address === 'object')
@@ -59,7 +61,7 @@ test('Render serves the API only and allows browser calls from the production fr
   const denied = await fetch(path, { headers: { origin: frontend } })
   assert.equal(denied.status, 401)
   assert.equal(denied.headers.get('access-control-allow-origin'), frontend)
-  const authorization = 'Bearer ' + await token()
+  const authorization = 'Bearer ' + (await token())
   const ok = await fetch(path, { headers: { origin: frontend, authorization } })
   assert.equal(ok.status, 200)
   assert.equal(ok.headers.get('access-control-allow-origin'), frontend)
@@ -102,7 +104,8 @@ async function send(t: string, action: Action): Promise<Chat> {
 test('Genie constrains a sample order, declines changes over budget and needs new consent', async () => {
   const a = await token()
   const start = await send(a, {
-    message: 'order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian',
+    message:
+      'order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian',
   })
   assert.equal(start.cart.total, 272)
   assert(start.approval)
@@ -178,7 +181,12 @@ after(async () => {
   await db?.close()
 })
 
-async function request(path: string, token?: string, body?: unknown, method = body ? 'POST' : 'GET') {
+async function request(
+  path: string,
+  token?: string,
+  body?: unknown,
+  method = body ? 'POST' : 'GET',
+) {
   return fetch(base + path, {
     method,
     headers: {
@@ -252,7 +260,11 @@ test('fresh evaluator identities, real MCP discovery, menu and cross-user isolat
   const missing = await client.callTool({ name: 'get_menu', arguments: { restaurant_id: 'R999' } })
   assert.equal(missing.isError, true)
   assert.match(JSON.stringify(missing.content), /NOT_FOUND/)
-  const search = await call('search_restaurants', { min_spice: 4, max_price: 299, max_eta_minutes: 30 })
+  const search = await call('search_restaurants', {
+    min_spice: 4,
+    max_price: 299,
+    max_eta_minutes: 30,
+  })
   assert(Array.isArray(search.restaurants))
   const top = search.restaurants[0].matches[0]
   assert.deepEqual([top.id, top.price, top.eta_minutes], ['D2114', 272, 19])
@@ -306,16 +318,21 @@ test('MCP budget searches accept single and list exclusions and never ignore unk
     { exclude_allergens: 'peanut' },
   ]) {
     const result = await client.callTool({
-      name: 'search_restaurants', arguments: { veg: true, max_price: 299, ...filters },
+      name: 'search_restaurants',
+      arguments: { veg: true, max_price: 299, ...filters },
     })
     assert(!result.isError)
     const { restaurants } = contract.search_restaurants.outputSchema.parse(result.structuredContent)
     assert(restaurants.length > 0 && restaurants.length <= (filters.limit ?? 10))
-    for (const r of restaurants) for (const d of r.matches) {
-      assert(d.price < 300 && d.veg_type === 'veg' && !d.allergens.includes('peanut'))
-    }
+    for (const r of restaurants)
+      for (const d of r.matches) {
+        assert(d.price < 300 && d.veg_type === 'veg' && !d.allergens.includes('peanut'))
+      }
   }
-  const invalid = await client.callTool({ name: 'search_restaurants', arguments: { exclude_allergens: 'unknown' } })
+  const invalid = await client.callTool({
+    name: 'search_restaurants',
+    arguments: { exclude_allergens: 'unknown' },
+  })
   assert(invalid.isError)
   const state = await send(bearer, { message: 'suggest me under 300' })
   const options = state.turns.at(-1)?.options
@@ -326,7 +343,10 @@ test('MCP budget searches accept single and list exclusions and never ignore unk
 test('registration, password login, logout and persisted profile across sessions', async () => {
   const credentials = { email: 'diner@example.com', password: randomUUID() }
   const { token: a } = await ok('/api/auth/signup', undefined, { ...credentials, profile })
-  assert.equal((await request('/api/auth/signup', undefined, { ...credentials, profile })).status, 409)
+  assert.equal(
+    (await request('/api/auth/signup', undefined, { ...credentials, profile })).status,
+    409,
+  )
   assert.equal(
     (await request('/api/auth/login', undefined, { ...credentials, password: 'incorrect' })).status,
     401,
@@ -337,8 +357,80 @@ test('registration, password login, logout and persisted profile across sessions
   assert.equal((await request('/api/profile', a)).status, 401)
   const { token: b } = await ok('/api/auth/login', undefined, credentials)
   assert.deepEqual(await ok('/api/profile', b), { ...updated, allergens: ['peanut', 'tree_nut'] })
-  for (const bad of [{ diet: 'unknown' }, { allergens: ['mystery'] }, { city: 'X' }, { budget: -1 }])
+  for (const bad of [
+    { diet: 'unknown' },
+    { allergens: ['mystery'] },
+    { city: 'X' },
+    { budget: -1 },
+  ])
     assert.equal((await request('/api/eval/token', undefined, { ...profile, ...bad })).status, 400)
+})
+
+test('web guests can review but cannot place through chat, HTTP or MCP until signup', async (t) => {
+  const { token: guest } = await ok('/api/auth/guest', undefined, profile)
+  const first = await send(guest, {
+    message:
+      'order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian',
+  })
+  assert(first.guest)
+  assert.equal(first.turns.at(-1)?.review?.total, 272)
+  assert(!first.approval)
+  const yes = await send(guest, { message: 'haan' })
+  assert(yes.turns.at(-1)?.signInRequired)
+  assert.equal(yes.orders.length, 0)
+  const { confirmation_id } = await ok('/api/orders/preview', guest, {})
+  const denied = await request('/api/orders', guest, { confirmation_id })
+  assert.equal(denied.status, 403)
+  assert.equal((await denied.json()).error, 'SIGN_IN_REQUIRED')
+  const client = await clientFor(guest)
+  t.after(() => client.close())
+  const fail = await client.callTool({ name: 'place_order', arguments: { confirmation_id } })
+  assert(fail.isError)
+  assert.match(JSON.stringify(fail.content), /SIGN_IN_REQUIRED/)
+  const credentials = { email: randomUUID() + '@example.com', password: randomUUID() }
+  const { token: account, transferred } = await ok('/api/auth/signup', guest, {
+    ...credentials,
+    profile,
+  })
+  assert(transferred)
+  assert.equal((await request('/api/cart', guest)).status, 401)
+  assert.equal((await request('/api/orders', account, { confirmation_id })).status, 409)
+  const signedIn = await send(account, { message: 'yes' })
+  assert(!signedIn.guest)
+  assert.equal(signedIn.orders.length, 0)
+  assert.deepEqual(signedIn.limits, first.limits)
+  assert.equal(signedIn.cart.total, 272)
+  const fresh = await send(account, { review: true })
+  assert(fresh.approval)
+  const placed = await send(account, { decision: 'yes', approval: fresh.approval })
+  assert.equal(placed.orders[0].status, 'PLACED')
+  assert.equal((await request('/api/auth/logout', account, {})).status, 204)
+  const { token: returning } = await ok('/api/auth/login', undefined, credentials)
+  assert.equal((await ok('/api/chat', returning)).orders[0].order_id, placed.orders[0].order_id)
+  assert.deepEqual((await ok('/api/chat', await token())).orders, [])
+})
+
+test('login preserves both carts on conflict, rechecks allergies and moves eligible items only once', async () => {
+  const credentials = { email: randomUUID() + '@example.com', password: randomUUID() }
+  const { token: account } = await ok('/api/auth/signup', undefined, { ...credentials, profile })
+  const { token: guest } = await ok('/api/auth/guest', undefined, { ...profile, allergens: [] })
+  await ok('/api/cart', guest, { dish_id: 'D0010' })
+  const login = (body = credentials) => request('/api/auth/login', guest, body)
+  assert.equal((await login({ ...credentials, password: randomUUID() })).status, 401)
+  assert.equal((await (await login()).json()).error, 'CART_CONFLICT')
+  assert.equal((await ok('/api/cart', account)).total, 0)
+  assert.equal((await ok('/api/cart', guest)).items[0].dish_id, 'D0010')
+  await ok('/api/cart', guest, { action: 'swap', replace_dish_id: 'D0010', dish_id: 'D0001' })
+  await ok('/api/cart', account, { dish_id: 'D2114' })
+  assert.equal((await (await login()).json()).error, 'CART_CONFLICT')
+  assert.equal((await ok('/api/cart', account)).total, 272)
+  assert.equal((await ok('/api/cart', guest)).total, 343)
+  await ok('/api/cart', account, { action: 'remove', dish_id: 'D2114' })
+  const { token: next, transferred } = await ok('/api/auth/login', guest, credentials)
+  assert(transferred)
+  assert.equal((await ok('/api/cart', next)).total, 343)
+  assert.equal((await login()).status, 401)
+  assert.equal((await request('/api/auth/login', account, credentials)).status, 403)
 })
 
 test('cart guardrails, atomic swaps and invalidation on changes', async () => {
@@ -364,7 +456,10 @@ test('cart guardrails, atomic swaps and invalidation on changes', async () => {
   ])
     assert.equal((await request('/api/cart', a, { dish_id: 'D0001', ...input })).status, 400)
   const first = await ok('/api/orders/preview', a, {})
-  assert.equal((await ok('/api/cart', a, { dish_id: 'D0001', action: 'set', quantity: 2 })).total, 686)
+  assert.equal(
+    (await ok('/api/cart', a, { dish_id: 'D0001', action: 'set', quantity: 2 })).total,
+    686,
+  )
   assert.equal(
     (await request('/api/orders', a, { confirmation_id: first.confirmation_id })).status,
     409,
@@ -390,7 +485,9 @@ test('expired, missing and concurrent confirmations, durable simulated timeline'
     409,
   )
   const { confirmation_id } = await ok('/api/orders/preview', a, {})
-  const responses = await Promise.all([1, 2].map(() => request('/api/orders', a, { confirmation_id })))
+  const responses = await Promise.all(
+    [1, 2].map(() => request('/api/orders', a, { confirmation_id })),
+  )
   assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409])
   const { order_id } = await responses.find((r) => r.ok)!.json()
   assert.equal((await ok('/api/cart', a)).total, 0)
@@ -483,19 +580,19 @@ test('account, cart and order survive a database restart', async () => {
   let local = await connect(undefined, directory)
   try {
     await prepare(local)
-    const { token } = await register(local, profile, true)
-    const { id } = await authenticate(local, 'Bearer ' + token)
+    const { token } = await register(local, profile, 'evaluator')
+    const identity = await authenticate(local, 'Bearer ' + token)
     const input = { dish_id: 'D0001' }
-    await contract.add_to_cart.run(local, id, () => clock, input)
-    const { confirmation_id } = await contract.preview_order.run(local, id, () => clock, {})
-    const placed = await contract.place_order.run(local, id, () => clock, { confirmation_id })
-    await contract.add_to_cart.run(local, id, () => clock, input)
+    await contract.add_to_cart.run(local, identity, () => clock, input)
+    const { confirmation_id } = await contract.preview_order.run(local, identity, () => clock, {})
+    const placed = await contract.place_order.run(local, identity, () => clock, { confirmation_id })
+    await contract.add_to_cart.run(local, identity, () => clock, input)
     await local.close()
     local = await connect(undefined, directory)
     await prepare(local)
-    assert.equal((await authenticate(local, 'Bearer ' + token)).id, id)
-    assert.equal((await contract.view_cart.run(local, id, () => clock, {})).total, 343)
-    const tracked = await contract.track_order.run(local, id, () => clock + 155000, {
+    assert.equal((await authenticate(local, 'Bearer ' + token)).id, identity.id)
+    assert.equal((await contract.view_cart.run(local, identity, () => clock, {})).total, 343)
+    const tracked = await contract.track_order.run(local, identity, () => clock + 155000, {
       order_id: placed.order_id,
     })
     assert.equal(tracked.status, 'DELIVERED')
