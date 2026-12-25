@@ -8,13 +8,13 @@ With the sample Bengaluru profile, a matching option is Mysore Masala Dosa at Sw
 
 **AccioJob Round 2 · AI Engineer (Build)**
 
-[Open Twiggy Genie](https://twiggy-genie-zco9.onrender.com/) · [Service health](https://twiggy-genie-zco9.onrender.com/health)
+[Open Twiggy Genie](https://twiggy-genie-six-beta.vercel.app/) · [Service health](https://twiggy-genie-six-beta.vercel.app/health)
 
 [Quick start](#quick-start) · [MCP setup](#connect-an-mcp-client) · [Architecture](#architecture) · [Evaluation](#evaluation)
 
 Start with **Under ₹300** or describe a meal in chat. Compare prices, dietary labels, listed allergens and delivery estimates before adding anything. The food images are illustrations. Ingredient and allergen information comes from the supplied catalogue. Review the total, confirm, then follow the five delivery stages in **Orders**.
 
-The free web service can take about a minute to wake up after inactivity. A temporary [availability check](.github/workflows/availability.yml) requests only [`/ping`](https://twiggy-genie-zco9.onrender.com/ping) every ten minutes through 27 December 2026 IST. It uses Render running time and makes no database or model calls. Scheduled runs can be delayed.
+Vercel serves the website, API and MCP endpoint on one domain. [Routing status](https://twiggy-genie-six-beta.vercel.app/ping) checks the function without querying Neon or Groq. [Service health](https://twiggy-genie-six-beta.vercel.app/health) also checks PostgreSQL. The first request after inactivity can take longer while the function or database starts.
 
 ## Quick start
 
@@ -48,7 +48,7 @@ Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1
 | --- | --- |
 | `GROQ_API_KEY` | Private server credential. Never expose it to the browser or commit it. |
 | `GROQ_MODEL` | Defaults to `openai/gpt-oss-20b`. The model must support tool calling. |
-| `DATABASE_URL` | Required on Render and in production. Local development defaults to PGlite in `.data/`. |
+| `DATABASE_URL` | Required in production. Local development defaults to PGlite in `.data/`. |
 | `DATASET_DIR` | Optional path to the directory containing the three JSON files. |
 | `HOST`, `PORT` | Default bind address is `127.0.0.1:3000`. |
 | `PUBLIC_ORIGIN` | Exact external browser origin when hosted behind HTTPS. |
@@ -58,7 +58,7 @@ Restart after changing the environment. Groq takes priority over the optional AI
 ### Deploy the website and API to Vercel
 
 1. Seed Neon once using the local dataset and `npm run db:seed`. Skip this for an existing, seeded Twiggy database.
-2. Import the repository root as a Vite project with Node.js 24. The [Vercel configuration](vercel.json) publishes `dist` and routes `/api/*`, `/mcp`, `/health` and `/ping` to [one Express function](api/twiggy.ts). The function runs in Singapore near the current Neon database.
+2. Import the repository root as a Vite project with Node.js 24. The [Vercel configuration](vercel.json) publishes `dist` and routes `/api/*`, `/mcp`, `/health` and `/ping` to [one Express function](api/twiggy.ts). The function runs in Singapore near the current Neon database. Keep `rewriteRelativeImportExtensions` enabled in `tsconfig.json` so the compiled function loads JavaScript modules.
 3. In **Settings → Environment Variables**, add the pooled Neon `DATABASE_URL` and `GROQ_API_KEY` to **Production** as sensitive values. Never prefix these with `VITE_`. Leave `PUBLIC_ORIGIN` unset for same-origin access. Redeploy after changing environment variables.
 4. Verify `/ping` for routing, then `/health` for database readiness. Run `npm run smoke -- https://your-app.vercel.app` and check the website for **Groq AI**. Use the same base URL for evaluator tokens and MCP. No Render proxy is required.
 
@@ -79,10 +79,10 @@ Hosted startup verifies the preloaded database and skips local JSON files. If th
 
 ## Connect an MCP client
 
-The hosted **Streamable HTTP** endpoint is `https://twiggy-genie-zco9.onrender.com/mcp`. Obtain a fresh evaluator identity with `POST /api/eval/token`. Run the following in PowerShell. To test locally, change `$base` to `http://127.0.0.1:3000`.
+The hosted **Streamable HTTP** endpoint is `https://twiggy-genie-six-beta.vercel.app/mcp`. Obtain a fresh evaluator identity with `POST /api/eval/token`. Run the following in PowerShell. To test locally, change `$base` to `http://127.0.0.1:3000`.
 
 ```powershell
-$base = 'https://twiggy-genie-zco9.onrender.com'
+$base = 'https://twiggy-genie-six-beta.vercel.app'
 $body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body
 $headers = @{ Authorization = "Bearer $($session.token)" }
@@ -107,13 +107,13 @@ An external client must show the preview and collect a separate user approval. A
 ### Try a search in Claude Desktop
 
 1. Run the PowerShell example above, then run `Set-Clipboard -Value $session.token` to copy only the temporary Twiggy token. Keep the Groq key and database credentials on the server.
-2. In Claude Desktop, open **Plugins → Add → Add custom connector**. Enter `https://twiggy-genie-zco9.onrender.com/mcp`, then name it **Twiggy Genie**.
+2. In Claude Desktop, open **Plugins → Add → Add custom connector**. Enter `https://twiggy-genie-six-beta.vercel.app/mcp`, then name it **Twiggy Genie**.
 3. Select **API key**, paste the token, and choose **Authorization: Bearer**. Claude adds the prefix. Clear your clipboard after saving.
 4. Ask “Use Twiggy Genie to find spicy vegetarian dishes in Bengaluru under ₹300 within 30 minutes, no peanuts. Only search.” Allow the search once and inspect the tool response.
 
 This uses a separate demo user. After 24 hours, request a fresh token and update the connector credential. The new identity starts with an empty cart.
 
-If Claude says the connector is unresponsive, open [service health](https://twiggy-genie-zco9.onrender.com/health) and wait for `{"status":"ok"}`. Retry the search and check that the tool returned fresh results. For a timed-out cart or order change, check the current cart or order status before repeating the action.
+If Claude says the connector is unresponsive, open [service health](https://twiggy-genie-six-beta.vercel.app/health) and wait for `{"status":"ok"}`. Retry the search and check that the tool returned fresh results. For a timed-out cart or order change, check the current cart or order status before repeating the action.
 
 ## Architecture
 
@@ -152,11 +152,21 @@ The simulator progresses from `PLACED` at 0 seconds to `ACCEPTED` at 15, `PREPAR
 | `npm run eval` | All supplied intents through the configured model. Provider usage and rate limits apply. |
 | `npm run eval -- --hosted` | Runs the 40 cases against the public Twiggy deployment. Creates isolated demo identities and simulated orders, and consumes the deployment’s model quota. |
 
-[The evaluation runner](tests/evaluate.ts) creates a fresh identity per case and submits the original prompt. Local runs start an isolated HTTP server. Hosted runs use the Render API and a separate in-memory copy of the supplied catalogue for scoring. Expected outcomes are used only by the scorer. It checks catalogue IDs, eligibility, price limits, ambiguity, approval order and simulated order state as applicable. It scripts selection and approval turns where required. A missing match remains in the denominator.
+[The evaluation runner](tests/evaluate.ts) creates a fresh identity per case and submits the original prompt. Local runs start an isolated HTTP server. Hosted runs use the Vercel API and a separate in-memory copy of the supplied catalogue for scoring. Expected outcomes are used only by the scorer. It checks catalogue IDs, eligibility, price limits, ambiguity, approval order and simulated order state as applicable. It scripts selection and approval turns where required. A missing match remains in the denominator.
 
 Reports are written locally to `output/eval-model.json`, `output/eval-local.json` or `output/eval-hosted.json`. Model requests are spaced by 8.5 seconds by default. Set `EVAL_INTERVAL_MS` to adjust pacing for your provider quota. Latency excludes the pause between cases.
 
-### Hosted results on 23 December 2026
+### Vercel results on 26 December 2026
+
+The public [Vercel app](https://twiggy-genie-six-beta.vercel.app/) ran [revision 87f09fe](https://github.com/vinnu112p/twiggy-genie/commit/87f09fee7b17cb5ac4f6e183cb49ea53442b618e) with Neon and Groq `openai/gpt-oss-20b`. These are our own evaluation results.
+
+| Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 33/40 (82.5%) | 0 | 3.85 | 1,168 ms | 1,568 ms | US$0.00577 for 40 cases |
+
+The cost estimate uses reported token usage and list prices. The six shared misses described below remained. In case 8, Genie asked for a spice preference instead of finding chicken biryani for two. The offline interpreter passed that case and scored 34/40 with zero detected violations.
+
+### Earlier Render results on 23 December 2026
 
 The public Render deployment running [revision 29b67d5](https://github.com/vinnu112p/twiggy-genie/commit/29b67d50dc2852876eb31b0f5ea6e23bcbea982a) used Neon PostgreSQL and Groq `openai/gpt-oss-20b`. This is our own benchmark, separate from the organiser’s evaluation.
 
@@ -183,7 +193,14 @@ Both runs used the provided 40 cases, a local server, a fresh PGlite database an
 
 Type checking, all 25 automated tests and the production build passed. The suite includes a shared-cart check across the web agent and remote MCP with a second user's approval rejected. The local Chrome checks covered search, add, preview, confirmation and cancellation at desktop and phone widths. The web client refreshes active orders every ten seconds while the tab is visible.
 
-### Live verification on 23 December 2026
+### Vercel verification on 26 December 2026
+
+- A browser session searched for food under ₹300, reviewed a cart, confirmed a simulated order and cancelled it. After a reload the order was still cancelled. The browser contacted only the Vercel origin.
+- A Streamable HTTP SDK client exercised all eight tools. The service rejected a different user's attempt to use the preview or track the order. Reusing a consumed confirmation also failed.
+- A separate simulated order progressed through all five delivery stages across requests. The server rejected cancellation during preparation. The client observed delivery 154 seconds after it started tracking.
+- The hosted Groq chat suggested three ₹272 dishes for a vegetarian profile excluding peanuts. Declining the preview left the order history empty. External desktop connectors need the Vercel URL above.
+
+### Earlier Render verification on 23 December 2026
 
 - **Budget search** returned eight restaurants with a rating sort and limit of eight, then ten with the default limit through the hosted MCP endpoint. The web prompt “suggest me under 300” returned three vegetarian dishes at ₹272 each with no listed peanuts for the test profile. The cart stayed empty. These follow-up checks used the SDK and hosted web API.
 - **Hosted Genie** used Groq `openai/gpt-oss-20b` to find three spicy vegetarian options under ₹300 within 30 minutes, excluding peanuts. A test user selected Mysore Masala Dosa at ₹272 with a 19-minute ETA. The order remained pending until explicit approval. Tracking and cancellation worked, and the cancelled status persisted on refresh.
