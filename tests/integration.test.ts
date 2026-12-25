@@ -33,6 +33,46 @@ test('hosted startup never falls back to embedded PostgreSQL', async () => {
   await assert.rejects(openDatabase({ RENDER: 'true', DATABASE_URL: 'invalid' }), /DATABASE_URL/)
 })
 
+test('Render serves the API only and allows browser calls from the production frontend', async (t) => {
+  const frontend = 'https://twiggy-genie-six-beta.vercel.app'
+  const backend = createApp(db, () => clock, undefined, { RENDER: 'true' }).listen(0, '127.0.0.1')
+  t.after(() => { backend.close() })
+  await once(backend, 'listening')
+  const address = backend.address()
+  assert(address && typeof address === 'object')
+  const url = 'http://127.0.0.1:' + address.port
+  const home = await fetch(url, { redirect: 'manual' })
+  assert.equal(home.status, 302)
+  assert.equal(home.headers.get('location'), frontend)
+  assert.equal((await fetch(url + '/index.html')).status, 404)
+  const preflight = {
+    origin: frontend,
+    'access-control-request-method': 'PUT',
+    'access-control-request-headers': 'authorization,content-type',
+  }
+  const path = url + '/api/profile'
+  const check = await fetch(path, { method: 'OPTIONS', headers: preflight })
+  assert.equal(check.status, 204)
+  assert.equal(check.headers.get('access-control-allow-origin'), frontend)
+  assert.match(check.headers.get('access-control-allow-methods')!, /PUT/)
+  assert.match(check.headers.get('access-control-allow-headers')!, /Authorization/i)
+  const denied = await fetch(path, { headers: { origin: frontend } })
+  assert.equal(denied.status, 401)
+  assert.equal(denied.headers.get('access-control-allow-origin'), frontend)
+  const authorization = 'Bearer ' + await token()
+  const ok = await fetch(path, { headers: { origin: frontend, authorization } })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.headers.get('access-control-allow-origin'), frontend)
+  for (const method of ['OPTIONS', 'GET']) {
+    const other = await fetch(path, {
+      method,
+      headers: { ...preflight, authorization, origin: frontend + '.example.org' },
+    })
+    assert.equal(other.status, 403)
+    assert.equal(other.headers.get('access-control-allow-origin'), null)
+  }
+})
+
 test('catalogue verification rejects partial imports, and readiness succeeds after seeding', async () => {
   await assert.rejects(
     db.transaction(async (query) => {

@@ -9,24 +9,34 @@ import { handleMcp } from './mcp.ts'
 import { chat } from './genie/chat.ts'
 import type { Planner } from './genie/model.ts'
 
-export function createApp(db: Database, now = Date.now, planner?: Planner) {
+export function createApp(db: Database, now = Date.now, planner?: Planner, env = process.env) {
   const app = express()
   app.disable('x-powered-by')
-  const vercel = process.env.VERCEL === '1'
-  if (vercel || process.env.RENDER === 'true') app.set('trust proxy', 1)
+  const render = env.RENDER === 'true'
+  const frontend = env.PUBLIC_ORIGIN?.trim().replace(/\/+$/, '') ||
+    (render ? 'https://twiggy-genie-six-beta.vercel.app' : '')
+  if (render) app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
+    res.vary('Origin')
     const origin = req.get('origin')
-    const allowed =
-      process.env.PUBLIC_ORIGIN ||
-      process.env.RENDER_EXTERNAL_URL ||
-      (vercel ? 'https://' : 'http://') + req.get('host')
+    const allowed = frontend || 'http://' + req.get('host')
     if (origin && origin !== allowed) throw new AppError('ORIGIN', 'Origin is not allowed.', 403)
+    // Browser preflights carry no bearer token. Actual requests still require authentication.
+    if (origin && req.path.startsWith('/api/')) {
+      res.set('Access-Control-Allow-Origin', allowed)
+      if (req.method === 'OPTIONS') {
+        res.set('Access-Control-Allow-Methods', 'GET, POST, PUT')
+        res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+        res.set('Access-Control-Max-Age', '600')
+        return res.sendStatus(204)
+      }
+    }
     next()
   })
   app.use(express.json({ limit: '64kb' }))
   app.use('/mcp', (req, res, next) => {
-    if (vercel || process.env.RENDER === 'true') {
+    if (render) {
       const start = Date.now()
       // Log only transport health, never credentials, arguments or user content.
       res.once('close', () =>
@@ -35,7 +45,8 @@ export function createApp(db: Database, now = Date.now, planner?: Planner) {
     }
     next()
   })
-  if (!vercel) app.use(express.static('dist'))
+  if (render) app.get('/', (_req, res) => res.redirect(302, frontend))
+  else app.use(express.static('dist'))
   app.get('/ping', (_req, res) => res.json({ status: 'ok' }))
   app.get('/health', async (_req, res) => {
     await db.query('SELECT 1')

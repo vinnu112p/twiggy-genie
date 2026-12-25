@@ -1,6 +1,9 @@
 import type { Action, Chat, Event } from '../shared/chat.ts'
 import type { Profile } from '../server/auth/index.ts'
 
+// Vercel sets the public Render origin at build time. Local builds use Express directly.
+const apiRoot = (import.meta.env.VITE_API_ORIGIN?.replace(/\/+$/, '') ?? '') + '/api/'
+
 export const initial: Profile = { city: 'Bengaluru', diet: 'veg', budget: 500, allergens: [] }
 export const token = () => sessionStorage.getItem('twiggy-token')
 export function remember(key: string, guest: boolean) {
@@ -8,7 +11,7 @@ export function remember(key: string, guest: boolean) {
   sessionStorage.setItem('twiggy-guest', String(guest))
 }
 export async function api<T>(path: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
-  const response = await fetch('/api/' + path, {
+  const response = await fetch(apiRoot + path, {
     method,
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
     body: JSON.stringify(body),
@@ -37,7 +40,7 @@ export async function load() {
   return { profile, chat: await api<Chat>('chat') }
 }
 export async function chatStream(action: Action, onEvent: (event: Event) => void) {
-  const response = await fetch('/api/chat', {
+  const response = await fetch(apiRoot + 'chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
     body: JSON.stringify(action),

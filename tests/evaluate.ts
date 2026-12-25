@@ -50,7 +50,7 @@ const restaurants = new Map(
 )
 // In hosted mode the disposable database is only the scorer's reference catalogue.
 const server = hosted ? undefined : createApp(db, Date.now, planner).listen(0, '127.0.0.1')
-let base = 'https://twiggy-genie-six-beta.vercel.app'
+let base = 'https://twiggy-genie-zco9.onrender.com'
 if (server) {
   await once(server, 'listening')
   const addr = server.address()
