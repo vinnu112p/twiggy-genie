@@ -11,5 +11,5 @@
     "jsx": "react-jsx",
     "verbatimModuleSyntax": true
   },
-  "include": ["server/**/*.ts", "tests/**/*.ts", "web/**/*.tsx", "shared/**/*.ts"]
+  "include": ["api/**/*.ts", "server/**/*.ts", "tests/**/*.ts", "web/**/*.tsx", "shared/**/*.ts"]
 }

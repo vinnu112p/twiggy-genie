@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { createMcpServer } from '../mcp.ts'
 import type { Profile } from '../auth/index.ts'
 import type { Database } from '../db/index.ts'
 import { tools, type ToolName } from '../commerce/tools.ts'
@@ -50,12 +51,10 @@ const failures: Record<string, string> = {
   INVALID_SWAP: 'I couldn’t swap those dishes. Your cart is unchanged.',
 }
 
-function connect(port: number, authorization: string, trace: (t: Trace) => void) {
+function connect(trace: (t: Trace) => void) {
   const client = new Client({ name: 'genie-web', version: '0.1.0' })
-  // Never forward bearer credentials to a URL supplied by the client.
-  const transport = new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + port + '/mcp'), {
-    requestInit: { headers: { authorization }, redirect: 'error', signal: AbortSignal.timeout(30000) },
-  })
+  // A serverless request has no stable localhost listener. Keep MCP inside this invocation.
+  const [transport, serverTransport] = InMemoryTransport.createLinkedPair()
   let count = 0
   const call: Call = async <K extends ToolName>(name: K, args: Record<string, unknown> = {}) => {
     if (++count > 12) throw new Error('Call limit')
@@ -77,7 +76,7 @@ function connect(port: number, authorization: string, trace: (t: Trace) => void)
       trace({ name, ms: Date.now() - start, ok })
     }
   }
-  return { client, transport, call }
+  return { client, transport, serverTransport, call }
 }
 
 async function respond(
@@ -467,7 +466,7 @@ async function respond(
   )
 }
 
-export function chat(db: Database, planner?: Planner): RequestHandler {
+export function chat(db: Database, planner?: Planner, now = Date.now): RequestHandler {
   return async (req, res) => {
     const input = req.method === 'POST' ? action.parse(req.body) : undefined
     const { digest, profile, id } = res.locals.user
@@ -477,17 +476,15 @@ export function chat(db: Database, planner?: Planner): RequestHandler {
     const emit = (event: Event) => {
       if (input && !res.destroyed) res.write(JSON.stringify(event) + '\n')
     }
-    const { client, transport, call } = connect(
-      req.socket.localPort!,
-      req.get('authorization')!,
-      (trace) => {
-        if (input) {
-          turn.calls.push(trace)
-          emit({ trace })
-        }
-      },
-    )
+    const { client, transport, serverTransport, call } = connect((trace) => {
+      if (input) {
+        turn.calls.push(trace)
+        emit({ trace })
+      }
+    })
     try {
+      const server = createMcpServer(db, id, now)
+      await server.connect(serverTransport)
       const [saved] = await db.query<{ state: Context }>(
         'SELECT state FROM conversations WHERE session_digest=$1',
         [digest],

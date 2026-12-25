@@ -237,6 +237,26 @@ test('fresh evaluator identities, real MCP discovery, menu and cross-user isolat
   assert.equal((await call('track_order', { order_id })).status, 'CANCELLED')
 })
 
+test('Genie and remote MCP share only the authenticated user’s cart', async (t) => {
+  const a = await token()
+  const b = await token()
+  const client = await clientFor(a)
+  t.after(() => client.close())
+  assert.equal((await request('/api/chat', undefined, { add: 'D2114' })).status, 401)
+  await client.callTool({ name: 'add_to_cart', arguments: { dish_id: 'D2114' } })
+  assert.equal((await ok('/api/chat', a)).cart.total, 272)
+  assert.equal((await ok('/api/chat', b)).cart.total, 0)
+  const review = await send(a, { review: true })
+  assert(review.approval)
+  const denied = await send(b, { decision: 'yes', approval: review.approval })
+  assert.equal(denied.orders.length, 0)
+  const remote = await client.callTool({ name: 'view_cart', arguments: {} })
+  assert.equal(contract.view_cart.outputSchema.parse(remote.structuredContent).total, 272)
+  await send(a, { set: 'D2114', quantity: 0 })
+  const empty = await client.callTool({ name: 'view_cart', arguments: {} })
+  assert.equal(contract.view_cart.outputSchema.parse(empty.structuredContent).total, 0)
+})
+
 test('MCP budget searches accept single and list exclusions and never ignore unknown allergens', async (t) => {
   const bearer = await token({ ...profile, allergens: [] })
   const client = await clientFor(bearer)

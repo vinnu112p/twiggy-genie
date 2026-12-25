@@ -55,6 +55,13 @@ Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1
 
 Restart after changing the environment. Groq takes priority over the optional AI Gateway settings in [.env.example](.env.example).
 
+### Deploy the website and API to Vercel
+
+1. Seed Neon once using the local dataset and `npm run db:seed`. Skip this for an existing, seeded Twiggy database.
+2. Import the repository root as a Vite project with Node.js 24. The [Vercel configuration](vercel.json) publishes `dist` and routes `/api/*`, `/mcp`, `/health` and `/ping` to [one Express function](api/twiggy.ts). The function runs in Singapore near the current Neon database.
+3. In **Settings → Environment Variables**, add the pooled Neon `DATABASE_URL` and `GROQ_API_KEY` to **Production** as sensitive values. Never prefix these with `VITE_`. Leave `PUBLIC_ORIGIN` unset for same-origin access. Redeploy after changing environment variables.
+4. Verify `/ping` for routing, then `/health` for database readiness. Run `npm run smoke -- https://your-app.vercel.app` and check the website for **Groq AI**. Use the same base URL for evaluator tokens and MCP. No Render proxy is required.
+
 ### Deploy to Render with Neon
 
 1. Create a dedicated PostgreSQL database. Put its full connection string in the local `.env` as `DATABASE_URL`. Keep the dataset on your machine.
@@ -114,7 +121,7 @@ If Claude says the connector is unresponsive, open [service health](https://twig
 flowchart LR
     Web[React chat] --> Genie[Genie server]
     Genie -->|Interpret request| Groq[Groq via AI SDK]
-    Genie -->|Authenticated client| MCP[MCP server]
+    Genie -->|In-process MCP client| MCP[MCP server]
     Client[External assistant] -->|Streamable HTTP| MCP
     MCP --> Commerce[Commerce services]
     API[Express API] --> Commerce
@@ -174,7 +181,7 @@ Both runs used the provided 40 cases, a local server, a fresh PGlite database an
 
 ### Verification status
 
-Type checking, all 24 automated tests and the production build passed. The local Chrome checks covered search, add, preview, confirmation and cancellation at desktop and phone widths. The web client refreshes active orders every ten seconds while the tab is visible.
+Type checking, all 25 automated tests and the production build passed. The suite includes a shared-cart check across the web agent and remote MCP with a second user's approval rejected. The local Chrome checks covered search, add, preview, confirmation and cancellation at desktop and phone widths. The web client refreshes active orders every ten seconds while the tab is visible.
 
 ### Live verification on 23 December 2026
 

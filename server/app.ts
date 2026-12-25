@@ -12,18 +12,21 @@ import type { Planner } from './genie/model.ts'
 export function createApp(db: Database, now = Date.now, planner?: Planner) {
   const app = express()
   app.disable('x-powered-by')
-  if (process.env.RENDER === 'true') app.set('trust proxy', 1)
+  const vercel = process.env.VERCEL === '1'
+  if (vercel || process.env.RENDER === 'true') app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
     const origin = req.get('origin')
     const allowed =
-      process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://' + req.get('host')
+      process.env.PUBLIC_ORIGIN ||
+      process.env.RENDER_EXTERNAL_URL ||
+      (vercel ? 'https://' : 'http://') + req.get('host')
     if (origin && origin !== allowed) throw new AppError('ORIGIN', 'Origin is not allowed.', 403)
     next()
   })
   app.use(express.json({ limit: '64kb' }))
   app.use('/mcp', (req, res, next) => {
-    if (process.env.RENDER === 'true') {
+    if (vercel || process.env.RENDER === 'true') {
       const start = Date.now()
       // Log only transport health, never credentials, arguments or user content.
       res.once('close', () =>
@@ -32,7 +35,7 @@ export function createApp(db: Database, now = Date.now, planner?: Planner) {
     }
     next()
   })
-  app.use(express.static('dist'))
+  if (!vercel) app.use(express.static('dist'))
   app.get('/ping', (_req, res) => res.json({ status: 'ok' }))
   app.get('/health', async (_req, res) => {
     await db.query('SELECT 1')
@@ -76,11 +79,11 @@ export function createApp(db: Database, now = Date.now, planner?: Planner) {
     res.json(await updateProfile(db, res.locals.user.id, req.body))
   })
 
-  app.get('/api/chat', chat(db, planner))
+  app.get('/api/chat', chat(db, planner, now))
   app.post(
     '/api/chat',
     rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }),
-    chat(db, planner),
+    chat(db, planner, now),
   )
   const commerce =
     (name: ToolName): RequestHandler =>

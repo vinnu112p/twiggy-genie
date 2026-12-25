@@ -5,14 +5,8 @@ import type { Database } from './db/index.ts'
 import { tools } from './commerce/tools.ts'
 import { AppError } from './errors.ts'
 
-export async function handleMcp(
-  req: Request,
-  res: Response,
-  db: Database,
-  userId: string,
-  now: () => number,
-) {
-  // No shared user state. Every HTTP request authenticates before creating its server.
+// Both transports bind a fresh server to the identity authenticated by Express.
+export function createMcpServer(db: Database, userId: string, now: () => number) {
   const server = new McpServer({ name: 'twiggy-genie', version: '0.1.0' })
   for (const [name, tool] of Object.entries(tools)) {
     server.registerTool(
@@ -37,6 +31,17 @@ export async function handleMcp(
       },
     )
   }
+  return server
+}
+
+export async function handleMcp(
+  req: Request,
+  res: Response,
+  db: Database,
+  userId: string,
+  now: () => number,
+) {
+  const server = createMcpServer(db, userId, now)
   // Tools return a single result. Avoid holding an SSE stream open across proxies.
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
