@@ -60,6 +60,30 @@ const signIn = z.union([
   credentials,
   credentials.omit({ email: true }).extend({ mobile: mobileNumber }),
 ])
+const signupContact = signup.pick({ email: true, mobile: true })
+
+// The first screen gives early feedback. The unique constraints still settle concurrent signups.
+export async function checkSignupContact(query: Query, body: unknown) {
+  const { email, mobile } = signupContact.parse(body)
+  const [used] = await query<{ email: boolean; mobile: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM users WHERE email=$1) AS email,
+            EXISTS (SELECT 1 FROM users WHERE mobile=$2) AS mobile`,
+    [email, mobile ?? null],
+  )
+  if (used.email)
+    throw new AppError(
+      'EMAIL_REGISTERED',
+      'This email is already registered. Sign in or use a different email.',
+      409,
+    )
+  if (used.mobile)
+    throw new AppError(
+      'MOBILE_REGISTERED',
+      'This mobile number is already registered. Sign in or use a different number.',
+      409,
+    )
+}
+
 const legacyHash = promisify(scrypt)
 const derive = promisify(argon2)
 function passwordKey(message: string, nonce: string) {
@@ -143,12 +167,10 @@ export async function register(
         account?.mobile ?? null,
       ],
     )
-    if (!inserted.length)
-      throw new AppError(
-        'ACCOUNT_CONFLICT',
-        'Could not create the account. Check your details or sign in.',
-        409,
-      )
+    if (!inserted.length) {
+      if (account) await checkSignupContact(query, { email: account.email, mobile: account.mobile })
+      throw new AppError('ACCOUNT_CONFLICT', 'Registration changed. Please try again.', 409)
+    }
     if (account && welcome) await query('INSERT INTO welcome_emails(user_id) VALUES ($1)', [id])
     await query('INSERT INTO carts(user_id) VALUES ($1)', [id])
     return session(query, id, kind, guestHeader)

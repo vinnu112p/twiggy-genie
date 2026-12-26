@@ -8,6 +8,14 @@ export const mcpEndpoint = new URL('/mcp', new URL(apiRoot, location.origin)).hr
 export const initial: Profile = { city: 'Bengaluru', diet: 'veg', budget: 500, allergens: [] }
 const token = () => sessionStorage.getItem('twiggy-token')
 export class CartConflict extends Error {}
+export class DuplicateContact extends Error {
+  field: 'email' | 'mobile'
+  constructor(field: 'email' | 'mobile', message: string) {
+    super(message)
+    this.field = field
+  }
+}
+class ExpiredSession extends Error {}
 export async function api<T>(
   path: string,
   body?: unknown,
@@ -25,10 +33,14 @@ export async function api<T>(
   })
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
+    if (data.error === 'EMAIL_REGISTERED') throw new DuplicateContact('email', data.message)
+    if (data.error === 'MOBILE_REGISTERED') throw new DuplicateContact('mobile', data.message)
     if (data.error === 'CART_CONFLICT') throw new CartConflict(data.message)
     if (data.error === 'UNAUTHORIZED') {
       sessionStorage.removeItem('twiggy-token')
-      throw Error('Your session expired. Reload to continue as a guest.')
+      sessionStorage.removeItem('twiggy-member')
+      sessionStorage.removeItem('twiggy-review')
+      throw new ExpiredSession('Your session expired. Reload to continue as a guest.')
     }
     throw Error(
       data.message ??
@@ -43,11 +55,20 @@ export async function load() {
   // Older guest tabs used evaluator credentials. Never reuse them for browser checkout.
   if (sessionStorage.getItem('twiggy-guest') === 'true') sessionStorage.removeItem('twiggy-token')
   sessionStorage.removeItem('twiggy-guest')
-  if (!token()) {
+  let profile: Profile | undefined
+  if (token()) {
+    try {
+      profile = await api<Profile>('profile')
+    } catch (error) {
+      // Recover only on initial load, never replay a write or an approval.
+      if (!(error instanceof ExpiredSession)) throw error
+    }
+  }
+  if (!profile) {
     const guest = await api<{ token: string }>('auth/guest', initial)
     sessionStorage.setItem('twiggy-token', guest.token)
+    profile = await api<Profile>('profile')
   }
-  const profile = await api<Profile>('profile')
   let chat = await api<Chat>('chat')
   if (sessionStorage.getItem('twiggy-review')) {
     sessionStorage.removeItem('twiggy-review')

@@ -1,7 +1,7 @@
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { ZodError } from 'zod'
-import { authenticate, login, register, updateProfile } from './auth/index.ts'
+import { authenticate, checkSignupContact, login, register, updateProfile } from './auth/index.ts'
 import { tools, type ToolName } from './commerce/tools.ts'
 import type { Database } from './db/index.ts'
 import { AppError } from './errors.ts'
@@ -111,6 +111,22 @@ export function createApp(
       : await authenticate(db, header)
     next()
   })
+  app.post(
+    '/api/auth/signup/check',
+    authLimit,
+    rateLimit({
+      windowMs: 60_000,
+      limit: 6,
+      keyGenerator: (_req, res) => res.locals.user.id,
+      legacyHeaders: false,
+    }),
+    async (req, res) => {
+      if (!res.locals.user.guest)
+        throw new AppError('INVALID_GUEST', 'Start a guest session to register.', 403)
+      await checkSignupContact(db.query, req.body)
+      res.sendStatus(204)
+    },
+  )
   connections(app, db)
   app.post('/api/auth/logout', async (_req, res) => {
     await db.query('DELETE FROM sessions WHERE digest=$1', [res.locals.user.digest])

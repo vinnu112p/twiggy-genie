@@ -77,6 +77,38 @@ test('signup validates delivery details and unique Indian mobile, login needs on
   assert.deepEqual(await bad.json(), await unknown.json())
   assert.deepEqual(await db.query('SELECT * FROM welcome_emails'), [])
 })
+test('signup catches duplicate contacts before delivery and on final submit without changing the guest cart', async () => {
+  const existing = { ...diner(), mobile: '9123456789' }
+  const guest = (await ok('auth/guest', undefined, profile)).token
+  const path = 'auth/signup/check'
+  const email = existing.email.toUpperCase()
+  const mobile = '+91 91234 56789'
+  await ok('cart', guest, { dish_id: 'D2114' })
+  assert.equal((await request(path, undefined, { email })).status, 401)
+  assert.equal((await request(path, guest, { email, role: 'admin' })).status, 400)
+  assert.equal((await request(path, guest, { email, mobile })).status, 204)
+  const member = await ok('auth/signup', undefined, existing)
+  assert.equal((await request(path, member.token, { email })).status, 403)
+  for (const [contact, code] of [
+    [{ email, mobile }, 'EMAIL_REGISTERED'],
+    [{ email: diner().email, mobile }, 'MOBILE_REGISTERED'],
+  ] as const) {
+    for (const response of [
+      await request(path, guest, contact),
+      await request('auth/signup', guest, { ...diner(), ...contact }),
+    ]) {
+      assert.equal(response.status, 409)
+      const data = await response.json()
+      assert.equal(data.error, code)
+      assert.match(data.message, /already registered/i)
+      assert(!data.token)
+    }
+  }
+  assert.equal((await ok('cart', guest)).total, 272)
+  assert.equal((await ok('cart', member.token)).total, 0)
+  assert.deepEqual(await db.query('SELECT * FROM welcome_emails'), [])
+})
+
 test('legacy login upgrades the stored password hash and keeps existing accounts usable', async () => {
   const account = diner()
   await ok('auth/signup', undefined, account)

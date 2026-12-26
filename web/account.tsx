@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Profile } from '../server/auth/index.ts'
-import { api, CartConflict } from './client.ts'
+import { api, CartConflict, DuplicateContact } from './client.ts'
 import { ArrowRight, Plug } from 'lucide-react'
 export const diets = {
   veg: 'Vegetarian',
@@ -163,10 +163,12 @@ export function Account({
 }) {
   const [details, setDetails] = useState(false)
   const [conflict, setConflict] = useState(false)
+  const [duplicate, setDuplicate] = useState<DuplicateContact>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(false)
   const [identifier, setIdentifier] = useState('')
+  const [mobile, setMobile] = useState('')
   if (!guest)
     return (
       <div className="fields">
@@ -198,6 +200,7 @@ export function Account({
     )
   function reset() {
     setError('')
+    setDuplicate(undefined)
     setConflict(false)
     setDetails(false)
     setReveal(false)
@@ -207,10 +210,14 @@ export function Account({
       className="fields"
       noValidate
       onBlur={(e) => {
-        if (e.target instanceof HTMLInputElement) validate(e.target)
+        if (e.target instanceof HTMLInputElement && e.target.name !== duplicate?.field)
+          validate(e.target)
       }}
       onInput={(e) => {
-        if (e.target instanceof HTMLInputElement) validate(e.target)
+        if (e.target instanceof HTMLInputElement) {
+          if (duplicate?.field === e.target.name) setDuplicate(undefined)
+          validate(e.target)
+        }
       }}
       onSubmit={async (e) => {
         e.preventDefault()
@@ -224,27 +231,30 @@ export function Account({
             return
           }
         }
-        if (signup && !details) {
-          setDetails(true)
-          setReveal(false)
-          requestAnimationFrame(() => node.querySelector('select')?.focus())
-          return
-        }
         setBusy(true)
         setError('')
+        setDuplicate(undefined)
         const data = new FormData(node)
         const handle = identifier.trim()
+        const contact = { email: handle, mobile: mobile.trim() || undefined }
         const body = signup
           ? {
-              email: handle,
+              ...contact,
               name: data.get('name'),
-              mobile: String(data.get('mobile')).trim() || undefined,
               profile: delivery(data, profile),
             }
           : handle.includes('@')
             ? { email: handle }
             : { mobile: handle }
         try {
+          if (signup && !details) {
+            await api('auth/signup/check', contact)
+            setDetails(true)
+            setReveal(false)
+            setBusy(false)
+            requestAnimationFrame(() => node.querySelector('select')?.focus())
+            return
+          }
           const result = await api<{ token: string; transferred?: boolean }>(
             'auth/' + (signup ? 'signup' : 'login'),
             { ...body, password: data.get('password') },
@@ -256,6 +266,15 @@ export function Account({
           history.replaceState(null, '', connectAfterLogin ? '#mcp' : '#chat')
           location.reload()
         } catch (e) {
+          if (e instanceof DuplicateContact) {
+            setDetails(false)
+            setDuplicate(e)
+            setBusy(false)
+            requestAnimationFrame(() =>
+              node.querySelector<HTMLInputElement>('input[name=' + e.field + ']')?.focus(),
+            )
+            return
+          }
           setConflict(e instanceof CartConflict)
           setError((e as Error).message)
           if (signup && !(e instanceof CartConflict)) setDetails(false)
@@ -276,7 +295,7 @@ export function Account({
               : 'Welcome back. Sign in to access your cart and recent orders.'}
         </p>
       )}
-      <div className="group" hidden={details}>
+      <div className="group" hidden={details} inert={busy}>
         {signup && (
           <label>
             Full name
@@ -291,12 +310,19 @@ export function Account({
             onChange={(e) => setIdentifier(e.target.value)}
             required
             name={signup ? 'email' : 'identifier'}
+            aria-describedby={duplicate?.field === 'email' ? 'email-conflict' : undefined}
+            aria-invalid={duplicate?.field === 'email' || undefined}
             maxLength={254}
             type={signup ? 'email' : 'text'}
             autoCapitalize="none"
             autoComplete={signup ? 'email' : 'username'}
           />
           <span className="fieldError" aria-live="polite" />
+          {duplicate?.field === 'email' && (
+            <span className="fieldError" id="email-conflict" role="alert">
+              {duplicate.message}
+            </span>
+          )}
         </label>
         {signup && (
           <label>
@@ -304,12 +330,21 @@ export function Account({
             <input
               type="tel"
               name="mobile"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              aria-describedby={duplicate?.field === 'mobile' ? 'mobile-conflict' : undefined}
+              aria-invalid={duplicate?.field === 'mobile' || undefined}
               inputMode="tel"
               maxLength={24}
               placeholder="+91"
               autoComplete="tel"
             />
             <span className="fieldError" aria-live="polite" />
+            {duplicate?.field === 'mobile' && (
+              <span className="fieldError" id="mobile-conflict" role="alert">
+                {duplicate.message}
+              </span>
+            )}
             <small>Use your Indian number to sign in with a password.</small>
           </label>
         )}
@@ -317,6 +352,7 @@ export function Account({
           Password
           <input
             name="password"
+            key={signup ? 'new' : 'current'}
             type={reveal ? 'text' : 'password'}
             required
             minLength={8}
@@ -361,6 +397,11 @@ export function Account({
         className="link"
         disabled={busy}
         onClick={() => {
+          if (duplicate?.field === 'mobile') setIdentifier(mobile.trim())
+          if (!signup && !identifier.includes('@')) {
+            setMobile(identifier)
+            setIdentifier('')
+          }
           reset()
           switchMode()
         }}
