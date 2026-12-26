@@ -57,12 +57,26 @@ export async function connect(url?: string, folder = '.data'): Promise<Database>
   }
 }
 
+async function migrate(query: Query) {
+  await query('CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY)')
+  for (const name of ['001_accounts.sql']) {
+    const claimed = await query(
+      'INSERT INTO schema_migrations(version) VALUES ($1) ON CONFLICT DO NOTHING RETURNING version',
+      [name],
+    )
+    if (!claimed.length) continue
+    const sql = await readFile(new URL('./migrations/' + name, import.meta.url), 'utf8')
+    for (const statement of sql.split(';').filter((s) => s.trim())) await query(statement)
+  }
+}
+
 export async function prepare(db: Database, folder = process.env.DATASET_DIR ?? 'twiggy_genie_v1') {
   const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8')
   const restaurants = await readFile(join(folder, 'restaurants.json'), 'utf8')
   const dishes = await readFile(join(folder, 'dishes.json'), 'utf8')
   await db.transaction(async (query) => {
     for (const sql of schema.split(';').filter((s) => s.trim())) await query(sql)
+    await migrate(query)
     // PostgreSQL only imports columns declared in the table. Omit free-text descriptions.
     await query(
       `INSERT INTO restaurants SELECT * FROM jsonb_populate_recordset(NULL::restaurants, $1)
@@ -94,8 +108,10 @@ export async function openDatabase(env: NodeJS.ProcessEnv) {
   const db = await connect(url)
   try {
     // Production boots from the persistent database. The dataset stays off GitHub.
-    if (hosted) await verifyCatalogue(db.query)
-    else await prepare(db, env.DATASET_DIR)
+    if (hosted) {
+      await verifyCatalogue(db.query)
+      await db.transaction(migrate)
+    } else await prepare(db, env.DATASET_DIR)
     return db
   } catch (error) {
     await db.close()

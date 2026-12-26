@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { createRoot } from 'react-dom/client'
 import {
   ArrowUp,
   Shuffle,
@@ -31,9 +30,7 @@ import { FoodPhoto } from './art.tsx'
 import { Account, Preferences, diets } from './account.tsx'
 import { api, load, chatStream, initial } from './client.ts'
 import type { Action, Chat, Trace, Turn, Cart, Order } from '../shared/chat.ts'
-import '@fontsource-variable/dm-sans'
-import '@fontsource-variable/bricolage-grotesque'
-import './style.css'
+import { Connections } from './connections.tsx'
 
 const starters = [
   ['Under ₹300', 'Suggest me something under ₹300', 0],
@@ -45,7 +42,8 @@ const starters = [
   ['South Indian', 'Show me South Indian food', 7],
   ['North Indian', 'Show me North Indian food', 2],
 ] as const
-type Panel = 'Preferences' | 'Account' | 'Your orders' | 'Your cart'
+type Panel =
+  'MCP connections' | 'Create account' | 'Preferences' | 'Account' | 'Your orders' | 'Your cart'
 type Send = (action: Action) => void
 const money = (v: number) => '₹' + v.toLocaleString('en-IN')
 
@@ -63,7 +61,7 @@ function Welcome() {
         </h1>
         <p>Tell me your budget, tastes or dietary needs.</p>
       </div>
-      <img className="genie" src="/genie.webp" alt="" />
+      <img className="genie" width="768" height="512" src="/genie.webp" alt="" />
     </div>
   )
 }
@@ -345,12 +343,13 @@ function Basket({
   )
 }
 
-function App() {
+export default function App() {
+  const [connectAfterLogin, setConnectAfterLogin] = useState(false)
   const [slow, setSlow] = useState(false)
   const [profile, setProfile] = useState(initial)
   const [chat, setChat] = useState<Chat>()
   const [panel, setPanel] = useState<Panel>()
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(() => sessionStorage.getItem('twiggy-prompt') ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [draft, setDraft] = useState<Turn>()
@@ -363,6 +362,11 @@ function App() {
       .then((s) => {
         setChat(s.chat)
         setProfile(s.profile)
+        sessionStorage.removeItem('twiggy-prompt')
+        if (location.hash === '#mcp') setPanel('MCP connections')
+        if (location.hash === '#signin') setPanel('Account')
+        if (location.hash === '#signup') setPanel(s.chat.guest ? 'Create account' : 'Account')
+        history.replaceState(null, '', '#chat')
       })
       .catch((e) => setError(e.message))
       .finally(() => clearTimeout(timer))
@@ -370,7 +374,7 @@ function App() {
   }, [])
   const activeOrders = chat?.orders.some((o) => !['DELIVERED', 'CANCELLED'].includes(o.status))
   useEffect(() => {
-    if (!activeOrders || busy) return
+    if (!chat || busy) return
     let stopped = false
     const refresh = async () => {
       if (document.hidden) return
@@ -379,19 +383,21 @@ function App() {
         if (!stopped)
           setChat((current) => current && { ...current, orders: latest.orders, cart: latest.cart })
       } catch {
-        /* The Track order button remains available for an explicit retry. */
+        if (!stopped) setError('Couldn’t sync your cart. Refresh to see the latest changes.')
       }
     }
-    const timer = setInterval(refresh, 10000)
+    const timer = activeOrders ? setInterval(refresh, 10000) : undefined
+    window.addEventListener('focus', refresh)
     return () => {
+      window.removeEventListener('focus', refresh)
       stopped = true
       clearInterval(timer)
     }
-  }, [activeOrders, busy])
+  }, [activeOrders, busy, !!chat])
   useEffect(() => {
     if (panel) dialog.current?.showModal()
     else dialog.current?.close()
-  }, [panel])
+  }, [panel, !!chat])
   useEffect(() => {
     const el = scroll.current
     const latest = el?.querySelector('article:last-child')
@@ -403,7 +409,7 @@ function App() {
   if (!chat)
     return (
       <div className="loading">
-        <img alt="" src="/genie.webp" className="genie" />
+        <img alt="" width="768" height="512" src="/genie.webp" className="genie" />
         {error ? (
           <>
             <p role="alert">{error}</p>
@@ -455,12 +461,12 @@ function App() {
     <div className="shell">
       <header>
         <nav>
-          <div className="brand">
+          <a href="#" className="brand" aria-label="Twiggy Genie home">
             <img src="/mark.svg" alt="" />
             <span>
               Twiggy <em>Genie</em>
             </span>
-          </div>
+          </a>
           <button className="city" onClick={() => setPanel('Preferences')}>
             <MapPin size={18} />
             {profile.city}
@@ -610,6 +616,7 @@ function App() {
       <dialog
         ref={dialog}
         aria-label={panel === 'Account' ? accountTitle : panel}
+        onClose={() => setConnectAfterLogin(false)}
         onCancel={() => setPanel(undefined)}
         onClick={(e) => {
           if (e.target === dialog.current) setPanel(undefined)
@@ -635,8 +642,25 @@ function App() {
                 }}
               />
             )}
-            {panel === 'Account' && (
-              <Account profile={profile} guest={chat.guest} checkout={count > 0} />
+            {(panel === 'Account' || panel === 'Create account') && (
+              <Account
+                profile={profile}
+                guest={chat.guest}
+                checkout={count > 0}
+                signup={panel === 'Create account'}
+                switchMode={() => setPanel(panel === 'Account' ? 'Create account' : 'Account')}
+                openMcp={() => setPanel('MCP connections')}
+                connectAfterLogin={connectAfterLogin}
+              />
+            )}
+            {panel === 'MCP connections' && (
+              <Connections
+                guest={chat.guest}
+                login={() => {
+                  setConnectAfterLogin(true)
+                  setPanel('Account')
+                }}
+              />
             )}
             {panel === 'Your orders' && (
               <div className="orderList">
@@ -670,4 +694,3 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)

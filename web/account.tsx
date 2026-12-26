@@ -1,48 +1,29 @@
 import { useState } from 'react'
 import type { Profile } from '../server/auth/index.ts'
 import { api, CartConflict } from './client.ts'
+import { ArrowRight, Plug } from 'lucide-react'
 export const diets = {
   veg: 'Vegetarian',
   nonveg: 'Non-vegetarian',
   jain: 'Jain',
   eggetarian: 'Eggetarian',
 }
-export function Preferences({
-  profile,
-  save,
-}: {
-  profile: Profile
-  save: (profile: Profile) => Promise<void>
-}) {
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+
+function delivery(data: FormData, profile: Profile): Profile {
+  const address = String(data.get('address')).trim() || undefined
+  const city = data.get('city') as Profile['city']
+  return {
+    address,
+    city,
+    location: city === profile.city && address === profile.address ? profile.location : undefined,
+    diet: data.get('diet') as Profile['diet'],
+    budget: Number(data.get('budget')),
+    allergens: data.getAll('allergen') as Profile['allergens'],
+  }
+}
+function Delivery({ profile, required = false }: { profile: Profile; required?: boolean }) {
   return (
-    <form
-      className="fields"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        const data = new FormData(e.currentTarget)
-        setBusy(true)
-        try {
-          const address = String(data.get('address')).trim() || undefined
-          const city = data.get('city') as Profile['city']
-          const location =
-            city === profile.city && address === profile.address ? profile.location : undefined
-          await save({
-            city,
-            address,
-            location,
-            diet: data.get('diet') as Profile['diet'],
-            budget: Number(data.get('budget')),
-            allergens: data.getAll('allergen') as Profile['allergens'],
-          })
-        } catch (e) {
-          setError((e as Error).message)
-        } finally {
-          setBusy(false)
-        }
-      }}
-    >
+    <>
       <label>
         Delivery city
         <select name="city" defaultValue={profile.city}>
@@ -52,13 +33,17 @@ export function Preferences({
         </select>
       </label>
       <label>
-        Address (optional)
+        {required ? 'Delivery address or landmark' : 'Address (optional)'}
         <input
           name="address"
+          required={required}
+          minLength={required ? 3 : 1}
+          autoComplete="street-address"
           maxLength={250}
-          placeholder="Street, building, apartment"
+          placeholder="Use a sample address for this demo"
           defaultValue={profile.address}
         />
+        <span className="fieldError" aria-live="polite" />
       </label>
       <small>Delivery estimates use your city’s centre unless coordinates are saved.</small>
       <div className="row">
@@ -100,39 +85,108 @@ export function Preferences({
           ),
         )}
       </fieldset>
+    </>
+  )
+}
+export function Preferences({
+  profile,
+  save,
+}: {
+  profile: Profile
+  save: (p: Profile) => Promise<void>
+}) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <form
+      className="fields"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (busy) return
+        setBusy(true)
+        try {
+          await save(delivery(new FormData(e.currentTarget), profile))
+        } catch (e) {
+          setError((e as Error).message)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      <Delivery profile={profile} />
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy}>
-        Save preferences
+        {busy ? 'Saving…' : 'Save preferences'}
       </button>
     </form>
   )
+}
+
+function validate(input: HTMLInputElement) {
+  const value = input.value.trim()
+  const mobile = /^(?:\+?91|0)?[6-9]\d{9}$/.test(value.replace(/[ ()-]/g, ''))
+  let message = ''
+  if (input.name === 'name' && !/^[\p{L}\p{M} .'’-]{2,80}$/u.test(value))
+    message = 'Enter your name using at least two characters.'
+  if (input.name === 'identifier' && !mobile && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value))
+    message = 'Enter an email or an Indian mobile number.'
+  if (input.name === 'mobile' && value && !mobile)
+    message = 'Enter a 10-digit Indian mobile number.'
+  if (input.name === 'password' && input.value.length < 8) message = 'Use at least 8 characters.'
+  if (input.name === 'email' && (!value || input.validity.typeMismatch))
+    message = 'Enter a valid email address.'
+  if (input.name === 'address' && value.length < 3)
+    message = 'Enter a delivery landmark or sample address.'
+  input.setCustomValidity(message)
+  input.setAttribute('aria-invalid', String(!!message))
+  const hint = input.parentElement?.querySelector('.fieldError')
+  if (hint) hint.textContent = message
+  return !message
 }
 
 export function Account({
   profile,
   guest,
   checkout,
+  signup,
+  switchMode,
+  openMcp,
+  connectAfterLogin,
 }: {
   profile: Profile
   guest: boolean
   checkout: boolean
+  signup: boolean
+  switchMode: () => void
+  openMcp: () => void
+  connectAfterLogin: boolean
 }) {
-  const [signup, setSignup] = useState(false)
+  const [details, setDetails] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reveal, setReveal] = useState(false)
+  const [identifier, setIdentifier] = useState('')
   if (!guest)
     return (
       <div className="fields">
         <p>Signed in · {profile.city}</p>
+        <button className="primary" onClick={openMcp}>
+          <Plug size={19} />
+          MCP connections <ArrowRight size={18} />
+        </button>
         <button
-          className="primary"
+          className="outlined"
+          disabled={busy}
           onClick={async () => {
+            setBusy(true)
             try {
               await api('auth/logout', {})
               sessionStorage.removeItem('twiggy-token')
+              sessionStorage.removeItem('twiggy-member')
               location.reload()
             } catch (e) {
+              setBusy(false)
               setError((e as Error).message)
             }
           }}
@@ -142,75 +196,183 @@ export function Account({
         {error && <p role="alert">{error}</p>}
       </div>
     )
+  function reset() {
+    setError('')
+    setConflict(false)
+    setDetails(false)
+    setReveal(false)
+  }
   return (
     <form
       className="fields"
+      noValidate
+      onBlur={(e) => {
+        if (e.target instanceof HTMLInputElement) validate(e.target)
+      }}
+      onInput={(e) => {
+        if (e.target instanceof HTMLInputElement) validate(e.target)
+      }}
       onSubmit={async (e) => {
         e.preventDefault()
+        if (busy) return
+        const node = e.currentTarget
+        for (const field of node.querySelectorAll('input')) {
+          if (field.closest('[hidden]')) continue
+          if (!validate(field) || !field.checkValidity()) {
+            field.focus()
+            field.reportValidity()
+            return
+          }
+        }
+        if (signup && !details) {
+          setDetails(true)
+          setReveal(false)
+          requestAnimationFrame(() => node.querySelector('select')?.focus())
+          return
+        }
         setBusy(true)
-        const form = new FormData(e.currentTarget)
-        const data = { email: form.get('email'), password: form.get('password') }
+        setError('')
+        const data = new FormData(node)
+        const handle = identifier.trim()
+        const body = signup
+          ? {
+              email: handle,
+              name: data.get('name'),
+              mobile: String(data.get('mobile')).trim() || undefined,
+              profile: delivery(data, profile),
+            }
+          : handle.includes('@')
+            ? { email: handle }
+            : { mobile: handle }
         try {
           const result = await api<{ token: string; transferred?: boolean }>(
             'auth/' + (signup ? 'signup' : 'login'),
-            signup ? { ...data, profile } : data,
+            { ...body, password: data.get('password') },
             'POST',
-            form.has('skipCart') ? null : undefined,
+            data.has('skipCart') ? null : undefined,
           )
           sessionStorage.setItem('twiggy-token', result.token)
           if (result.transferred) sessionStorage.setItem('twiggy-review', 'true')
+          history.replaceState(null, '', connectAfterLogin ? '#mcp' : '#chat')
           location.reload()
         } catch (e) {
           setConflict(e instanceof CartConflict)
           setError((e as Error).message)
+          if (signup && !(e instanceof CartConflict)) setDetails(false)
           setBusy(false)
         }
       }}
     >
-      <p>
-        {checkout
-          ? 'We’ll bring your cart with you. Review and confirm it after signing in.'
-          : signup
-            ? 'Your current preferences will carry over.'
-            : 'Sign in to use your saved preferences.'}
-      </p>
-      <label>
-        Email
-        <input name="email" type="email" autoComplete="email" required />
-      </label>
-      <label>
-        Password
-        <input
-          name="password"
-          type="password"
-          minLength={8}
-          maxLength={128}
-          placeholder="At least 8 characters"
-          autoComplete={signup ? 'new-password' : 'current-password'}
-          required
-        />
-      </label>
+      {signup ? (
+        <p className="sectionLabel">
+          {details ? '2 of 2 · Delivery & food preferences' : '1 of 2 · Your details'}
+        </p>
+      ) : (
+        <p>
+          {connectAfterLogin
+            ? 'Sign in to manage your assistant connections.'
+            : checkout
+              ? 'We’ll check your cart against your saved preferences. You’ll confirm the order after signing in.'
+              : 'Welcome back. Sign in to access your cart and recent orders.'}
+        </p>
+      )}
+      <div className="group" hidden={details}>
+        {signup && (
+          <label>
+            Full name
+            <input name="name" required maxLength={80} autoComplete="name" />
+            <span className="fieldError" aria-live="polite" />
+          </label>
+        )}
+        <label>
+          {signup ? 'Email' : 'Email or mobile number'}
+          <input
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            required
+            name={signup ? 'email' : 'identifier'}
+            maxLength={254}
+            type={signup ? 'email' : 'text'}
+            autoCapitalize="none"
+            autoComplete={signup ? 'email' : 'username'}
+          />
+          <span className="fieldError" aria-live="polite" />
+        </label>
+        {signup && (
+          <label>
+            Mobile number (optional)
+            <input
+              type="tel"
+              name="mobile"
+              inputMode="tel"
+              maxLength={24}
+              placeholder="+91"
+              autoComplete="tel"
+            />
+            <span className="fieldError" aria-live="polite" />
+            <small>Use your Indian number to sign in with a password.</small>
+          </label>
+        )}
+        <label>
+          Password
+          <input
+            name="password"
+            type={reveal ? 'text' : 'password'}
+            required
+            minLength={8}
+            maxLength={128}
+            placeholder="At least 8 characters"
+            autoComplete={signup ? 'new-password' : 'current-password'}
+          />
+          <span className="fieldError" aria-live="polite" />
+        </label>
+        <label className="reveal">
+          <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
+          Show password
+        </label>
+      </div>
+      {signup && (
+        <div hidden={!details} className="group">
+          <Delivery required profile={profile} />
+          <small>
+            Use a sample address. No real deliveries or payments. Your account saves these
+            preferences for future orders.
+          </small>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {conflict && !signup && (
         <label>
           <input type="checkbox" name="skipCart" /> Sign in without my guest cart
         </label>
       )}
-      <button className="primary" disabled={busy}>
-        {busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}
-      </button>
+      <div className="advance">
+        {details && (
+          <button disabled={busy} type="button" onClick={reset}>
+            Back
+          </button>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy ? 'Please wait…' : signup ? (details ? 'Create account' : 'Continue') : 'Sign in'}
+        </button>
+      </div>
       <button
         type="button"
         className="link"
         disabled={busy}
         onClick={() => {
-          setSignup(!signup)
-          setConflict(false)
-          setError('')
+          reset()
+          switchMode()
         }}
       >
         {signup ? 'Already registered? Sign in' : 'Create an account'}
       </button>
+      {!signup && !connectAfterLogin && (
+        <button type="button" className="outlined" onClick={openMcp}>
+          <Plug size={18} />
+          MCP connections
+        </button>
+      )}
     </form>
   )
 }

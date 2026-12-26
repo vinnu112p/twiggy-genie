@@ -340,11 +340,13 @@ test('MCP budget searches accept single and list exclusions and never ignore unk
   assert.equal(state.cart.items.length, 0)
 })
 
+const signupDetails = {name:'Demo Diner', profile:{...profile, address:'Demo Road'}}
+
 test('registration, password login, logout and persisted profile across sessions', async () => {
   const credentials = { email: 'diner@example.com', password: randomUUID() }
-  const { token: a } = await ok('/api/auth/signup', undefined, { ...credentials, profile })
+  const { token: a } = await ok('/api/auth/signup', undefined, { ...credentials, ...signupDetails })
   assert.equal(
-    (await request('/api/auth/signup', undefined, { ...credentials, profile })).status,
+    (await request('/api/auth/signup', undefined, { ...credentials, ...signupDetails })).status,
     409,
   )
   assert.equal(
@@ -390,7 +392,7 @@ test('web guests can review but cannot place through chat, HTTP or MCP until sig
   const credentials = { email: randomUUID() + '@example.com', password: randomUUID() }
   const { token: account, transferred } = await ok('/api/auth/signup', guest, {
     ...credentials,
-    profile,
+    ...signupDetails,
   })
   assert(transferred)
   assert.equal((await request('/api/cart', guest)).status, 401)
@@ -412,7 +414,7 @@ test('web guests can review but cannot place through chat, HTTP or MCP until sig
 
 test('login preserves both carts on conflict, rechecks allergies and moves eligible items only once', async () => {
   const credentials = { email: randomUUID() + '@example.com', password: randomUUID() }
-  const { token: account } = await ok('/api/auth/signup', undefined, { ...credentials, profile })
+  const { token: account } = await ok('/api/auth/signup', undefined, { ...credentials, ...signupDetails })
   const { token: guest } = await ok('/api/auth/guest', undefined, { ...profile, allergens: [] })
   await ok('/api/cart', guest, { dish_id: 'D0010' })
   const login = (body = credentials) => request('/api/auth/login', guest, body)

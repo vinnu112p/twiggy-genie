@@ -12,13 +12,13 @@ With the sample Bengaluru profile, a matching option is Mysore Masala Dosa at Sw
 
 [Quick start](#quick-start) · [MCP setup](#connect-an-mcp-client) · [Architecture](#architecture) · [Evaluation](#evaluation)
 
-Start with **Under ₹300** or describe a meal in chat. Compare prices, dietary labels, listed allergens and delivery estimates before adding anything. The food images are illustrations. Ingredient and allergen information comes from the supplied catalogue. You can search, change preferences, edit your cart and review the total as a guest. Choose **Sign in to order** or **Create an account** to finish checkout.
+Select **Chat with Genie**, then **Under ₹300** or describe a meal in chat. Compare prices, dietary labels, listed allergens and delivery estimates before adding anything. The food images are illustrations. Ingredient and allergen information comes from the supplied catalogue. You can search, change preferences, edit your cart and review the total as a guest. Choose **Sign in to order** or **Create an account** to finish checkout.
 
 Vercel hosts the static website. The browser calls the Render API directly. [Backend status](https://twiggy-genie-zco9.onrender.com/ping) checks Express without querying Neon or Groq. [Service health](https://twiggy-genie-zco9.onrender.com/health) also checks PostgreSQL. The first request after inactivity can take longer while Render or Neon wakes up.
 
 ## Quick start
 
-Use Node.js 24 and npm.
+Use Node.js 24.7 or newer and npm. [Release checklist](CHECKLIST.md) covers demo readiness and remaining launch work.
 
 ```bash
 git clone https://github.com/vinnu112p/twiggy-genie.git
@@ -42,7 +42,7 @@ npm run check
 npm start
 ```
 
-Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1:3000/health). Startup builds the React client, creates the database schema and imports missing catalogue records. The first visit starts a guest session. You can also sign in from the header before choosing food.
+Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1:3000/health). Startup builds the React client, creates the database schema and imports missing catalogue records. Opening chat starts a guest session. You can also sign in from the header before choosing food.
 
 | Setting | Purpose |
 | --- | --- |
@@ -53,6 +53,8 @@ Open [Genie](http://127.0.0.1:3000/) and check [service health](http://127.0.0.1
 | `HOST`, `PORT` | Default bind address is `127.0.0.1:3000`. |
 | `PUBLIC_ORIGIN` | Render only. Exact allowed browser origin, default `https://eatwithtwiggy.vercel.app` on Render. |
 | `VITE_API_ORIGIN` | Vercel only. Public API origin, default `https://twiggy-genie-zco9.onrender.com` in `vercel.json`. |
+| `BREVO_API_KEY` | Optional server-only Brevo API key for welcome messages. |
+| `MAIL_FROM` | Verified Brevo sender address. Set both mail variables together or leave both unset. |
 
 Restart after changing the environment. Without a Groq key, Genie uses the offline interpreter.
 
@@ -65,9 +67,17 @@ Restart after changing the environment. Without a Groq key, Genie uses the offli
 
 ### Deploy the frontend to Vercel
 
-1. Import the repository root as a Vite project with Node.js 24. [vercel.json](vercel.json) builds the static site into `dist`. Set `VITE_API_ORIGIN` only to override the default Render URL. Use the HTTPS origin without `/api`.
+1. Import the repository root as a Vite project with Node.js 24.7 or newer. [vercel.json](vercel.json) builds the static site into `dist`. Set `VITE_API_ORIGIN` only to override the default Render URL. Use the HTTPS origin without `/api` and update the `connect-src` allowlist in `vercel.json` when changing API hosts.
 2. Keep database and model secrets on Render. The Vercel frontend needs neither. Redeploy after changing any build variables.
 3. Open the production domain and try a search. Browser calls to `/api/*` go directly to Render. For a different frontend domain, change `PUBLIC_ORIGIN` on Render to match it exactly. For automated evaluation and external assistants, use the Render base URL.
+
+### Account setup and welcome email
+
+[Create an account](https://eatwithtwiggy.vercel.app/#signup) with a name, email and password, then choose the city, a sample delivery address, diet, budget and allergens. An optional Indian mobile number can also be used to sign in. It is a login identifier, with no SMS or ownership verification. Use demo details. Earlier accounts can still sign in by email.
+
+On startup [the migration](server/db/migrations/001_accounts.sql) adds nullable account fields, indexes, assistant credentials and a welcome email queue in a transaction. Existing data stays in place. The database role must be able to apply schema changes.
+
+For optional welcome messages, [verify a sender in Brevo](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) named **Twiggy Genie** and [create an API key](https://help.brevo.com/hc/en-us/articles/40159485019794-Create-and-manage-your-API-keys). Add the two mail values to Render and redeploy. Use the verified email alone as `MAIL_FROM`. The [HTML and plain-text template](server/mail.ts) links back to the frontend. Test with a new address you control. Check transaction logs in Brevo for delivery. Account creation queues one message only when both settings are present. Transient failures are retried up to three total attempts. The database retains failed jobs. With a sleeping service, retries may wait until its next start.
 
 ### Try a conversation
 
@@ -78,7 +88,9 @@ Restart after changing the environment. Without a Groq key, Genie uses the offli
 
 ## Connect an MCP client
 
-The hosted **Streamable HTTP** endpoint is `https://twiggy-genie-zco9.onrender.com/mcp`. Obtain a fresh evaluator identity with `POST /api/eval/token`. Run the following in PowerShell. To test locally, change `$base` to `http://127.0.0.1:3000`.
+**For your own cart** open [MCP connections](https://eatwithtwiggy.vercel.app/#mcp) or choose **Account → MCP connections** in Genie. Sign in and enter an assistant name. Create a 24-hour token and copy it once. Use the displayed URL and the bearer token field in a compatible client. Keep the token out of chat and source control. Give each client a separate token. Refresh to see the client-reported name, last access and expiry. Revoke to deny future requests immediately. The panel lists only tokens issued through that account. Evaluator sessions are separate. Token holders can read delivery details and perform simulated cart and order actions.
+
+**For automated evaluation** use the following contract. The hosted **Streamable HTTP** endpoint is `https://twiggy-genie-zco9.onrender.com/mcp`. Obtain a fresh evaluator identity with `POST /api/eval/token`. Run the following in PowerShell. To test locally, change `$base` to `http://127.0.0.1:3000`.
 
 ```powershell
 $base = 'https://twiggy-genie-zco9.onrender.com'
@@ -163,7 +175,7 @@ These are project measurements using all 40 supplied intents. The hosted row is 
 | Run | Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Render + Neon + Groq `openai/gpt-oss-20b`, 23 Dec 2026 | 34/40 (85%) | 0 | 4.05 | 1,461 ms | 2,139 ms | US$0.00584 |
-| Offline rules, 26 Dec 2026 | 34/40 (85%) | 0 | 4.05 | 25 ms | 60 ms | US$0 |
+| Offline rules, 26 Dec 2026 | 34/40 (85%) | 0 | 4.05 | 20 ms | 39 ms | US$0 |
 
 Groq cost is an estimate based on token usage and list prices. Six cases lacked matching catalogue options. Case 5 could not reach high-value checkout, case 6 named an unavailable restaurant, cases 15 and 29 requested unavailable chicken biryani, and cases 20 and 34 lacked matching desserts. Separate tests exercise double approval and untrusted catalogue text.
 

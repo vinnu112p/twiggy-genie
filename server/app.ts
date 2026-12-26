@@ -8,8 +8,16 @@ import { AppError } from './errors.ts'
 import { handleMcp } from './mcp.ts'
 import { chat } from './genie/chat.ts'
 import type { Planner } from './genie/model.ts'
+import { connectionOwner, connections } from './auth/connections.ts'
+import { randomUUID } from 'node:crypto'
 
-export function createApp(db: Database, now = Date.now, planner?: Planner, env = process.env) {
+export function createApp(
+  db: Database,
+  now = Date.now,
+  planner?: Planner,
+  env = process.env,
+  notify?: () => Promise<void>,
+) {
   const app = express()
   app.disable('x-powered-by')
   const render = env.RENDER === 'true'
@@ -18,6 +26,29 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
     (render ? 'https://eatwithtwiggy.vercel.app' : '')
   if (render) app.set('trust proxy', 1)
   app.use((req, res, next) => {
+    const requestId = randomUUID()
+    const start = Date.now()
+    res.set({
+      'X-Request-ID': requestId,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy':
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+    })
+    if (render) {
+      res.set('Strict-Transport-Security', 'max-age=31536000')
+      res.once('close', () =>
+        console.info(
+          JSON.stringify({
+            requestId,
+            method: req.method,
+            route: req.route?.path ?? 'other',
+            status: res.writableFinished ? res.statusCode : 499,
+            ms: Date.now() - start,
+          }),
+        ),
+      )
+    }
     res.set('Cache-Control', 'no-store')
     res.vary('Origin')
     const origin = req.get('origin')
@@ -27,7 +58,7 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
     if (origin && req.path.startsWith('/api/')) {
       res.set('Access-Control-Allow-Origin', allowed)
       if (req.method === 'OPTIONS') {
-        res.set('Access-Control-Allow-Methods', 'GET, POST, PUT')
+        res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE')
         res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
         res.set('Access-Control-Max-Age', '600')
         return res.sendStatus(204)
@@ -36,26 +67,10 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
     next()
   })
   app.use(express.json({ limit: '64kb' }))
-  app.use('/mcp', (req, res, next) => {
-    if (render) {
-      const start = Date.now()
-      // Log only transport health, never credentials, arguments or user content.
-      res.once('close', () =>
-        console.info(
-          'MCP',
-          req.method,
-          res.writableFinished ? res.statusCode : 'interrupted',
-          Date.now() - start,
-          'ms',
-        ),
-      )
-    }
-    next()
-  })
   if (render) app.get('/', (_req, res) => res.redirect(302, frontend))
   else app.use(express.static('dist'))
   app.get('/ping', (_req, res) => res.json({ status: 'ok' }))
-  app.get('/health', async (_req, res) => {
+  app.get(['/health', '/ready'], async (_req, res) => {
     await db.query('SELECT 1')
     res.json({ status: 'ok' })
   })
@@ -79,16 +94,24 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
     res.json(await register(db, req.body, 'guest'))
   })
   app.post('/api/auth/signup', authLimit, async (req, res) => {
-    res.status(201).json(await register(db, req.body, 'account', req.get('authorization')))
+    res
+      .status(201)
+      .json(await register(db, req.body, 'account', req.get('authorization'), !!notify))
+    void notify?.()
   })
   app.post('/api/auth/login', authLimit, async (req, res) => {
     res.json(await login(db, req.body, req.get('authorization')))
   })
 
   app.use(['/api', '/mcp'], async (req, res, next) => {
-    res.locals.user = await authenticate(db, req.get('authorization'))
+    const header = req.get('authorization')
+    const connector = req.baseUrl === '/mcp' && header?.match(/^Bearer (mcp_[A-Za-z0-9_-]{43})$/i)
+    res.locals.user = connector
+      ? await connectionOwner(db, connector[1], req.body)
+      : await authenticate(db, header)
     next()
   })
+  connections(app, db)
   app.post('/api/auth/logout', async (_req, res) => {
     await db.query('DELETE FROM sessions WHERE digest=$1', [res.locals.user.digest])
     res.sendStatus(204)
@@ -104,6 +127,12 @@ export function createApp(db: Database, now = Date.now, planner?: Planner, env =
   app.post(
     '/api/chat',
     rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }),
+    rateLimit({
+      windowMs: 60_000,
+      limit: 45,
+      keyGenerator: (_req, res) => res.locals.user.id,
+      legacyHeaders: false,
+    }),
     chat(db, planner, now),
   )
   const commerce =

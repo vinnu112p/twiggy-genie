@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
+import { argon2, createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { Database, Query } from '../db/index.ts'
@@ -36,12 +36,47 @@ export const profileSchema = z.strictObject({
 })
 export type Profile = z.output<typeof profileSchema>
 
+const mobileNumber = z
+  .string()
+  .trim()
+  .max(24)
+  .transform((s) => s.replace(/[ ()-]/g, '').replace(/^(?:\+91|91|0)(?=\d{10}$)/, ''))
+  .pipe(z.string().regex(/^[6-9]\d{9}$/))
 const credentials = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
   password: z.string().min(8).max(128),
 })
-const derive = promisify(scrypt)
-const digest = (token: string) => createHash('sha256').update(token).digest('hex')
+const signup = credentials.extend({
+  name: z
+    .string()
+    .trim()
+    .min(2)
+    .max(80)
+    .regex(/^[\p{L}\p{M} .'’-]+$/u),
+  mobile: mobileNumber.optional(),
+  profile: profileSchema.extend({ address: z.string().trim().min(3).max(250) }),
+})
+const signIn = z.union([
+  credentials,
+  credentials.omit({ email: true }).extend({ mobile: mobileNumber }),
+])
+const legacyHash = promisify(scrypt)
+const derive = promisify(argon2)
+function passwordKey(message: string, nonce: string) {
+  return derive('argon2id', {
+    message,
+    nonce,
+    memory: 19456,
+    passes: 2,
+    parallelism: 1,
+    tagLength: 32,
+  })
+}
+async function passwordHash(password: string) {
+  const salt = randomBytes(16).toString('hex')
+  return 'argon2id:' + salt + ':' + (await passwordKey(password, salt)).toString('hex')
+}
+export const digest = (token: string) => createHash('sha256').update(token).digest('hex')
 
 type Kind = 'guest' | 'account' | 'evaluator'
 export type Identity = { id: string; guest: boolean }
@@ -84,48 +119,77 @@ async function claimGuest(query: Query, id: string, guestHeader: string) {
   return (await transferGuestCart(query, guest.id, id, limits)) ? limits : undefined
 }
 
-export async function register(db: Database, body: unknown, kind: Kind, guestHeader?: string) {
-  const data =
-    kind !== 'account'
-      ? { profile: profileSchema.parse(body) }
-      : credentials.extend({ profile: profileSchema }).parse(body)
-  const salt = randomBytes(16).toString('hex')
-  const password =
-    'password' in data
-      ? salt + ':' + ((await derive(data.password, salt, 64)) as Buffer).toString('hex')
-      : null
+export async function register(
+  db: Database,
+  body: unknown,
+  kind: Kind,
+  guestHeader?: string,
+  welcome = false,
+) {
+  const account = kind === 'account' ? signup.parse(body) : undefined
+  const profile = account?.profile ?? profileSchema.parse(body)
+  const password = account ? await passwordHash(account.password) : null
   return db.transaction(async (query) => {
     const id = randomUUID()
     const inserted = await query(
-      `INSERT INTO users(id,email,password_hash,profile)
-      VALUES ($1,$2,$3,$4) ON CONFLICT (email) DO NOTHING RETURNING id`,
-      [id, 'email' in data ? data.email : null, password, JSON.stringify(data.profile)],
+      `INSERT INTO users(id,email,password_hash,profile,full_name,mobile)
+      VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
+      [
+        id,
+        account?.email ?? null,
+        password,
+        JSON.stringify(profile),
+        account?.name ?? null,
+        account?.mobile ?? null,
+      ],
     )
     if (!inserted.length)
-      throw new AppError('EMAIL_IN_USE', 'This email is already registered.', 409)
+      throw new AppError(
+        'ACCOUNT_CONFLICT',
+        'Could not create the account. Check your details or sign in.',
+        409,
+      )
+    if (account && welcome) await query('INSERT INTO welcome_emails(user_id) VALUES ($1)', [id])
     await query('INSERT INTO carts(user_id) VALUES ($1)', [id])
     return session(query, id, kind, guestHeader)
   })
 }
 
 export async function login(db: Database, body: unknown, guestHeader?: string) {
-  const { email, password } = credentials.parse(body)
+  const input = signIn.parse(body)
   const [user] = await db.query<{ id: string; password_hash: string }>(
-    'SELECT id, password_hash FROM users WHERE email=$1',
-    [email],
+    'SELECT id,password_hash FROM users WHERE email=$1 OR mobile=$2',
+    ['email' in input ? input.email : null, 'mobile' in input ? input.mobile : null],
   )
-  const [salt, hash] = user?.password_hash.split(':') ?? ['missing', '00'.repeat(64)]
-  const value = (await derive(password, salt, 64)) as Buffer
-  if (!timingSafeEqual(value, Buffer.from(hash, 'hex')) || !user)
-    throw new AppError('LOGIN_FAILED', 'Invalid email or password.', 401)
-  return db.transaction((query) => session(query, user.id, 'account', guestHeader))
+  const parts = user?.password_hash.split(':') ?? ['argon2id', 'unused-salt-0000', '00'.repeat(32)]
+  const legacy = parts.length === 2
+  const value = legacy
+    ? ((await legacyHash(input.password, parts[0], 64)) as Buffer)
+    : await passwordKey(input.password, parts[1])
+  if (!timingSafeEqual(value, Buffer.from(parts.at(-1)!, 'hex')) || !user)
+    throw new AppError('LOGIN_FAILED', 'Invalid email, mobile number or password.', 401)
+  const upgrade = legacy ? await passwordHash(input.password) : null
+  return db.transaction(async (query) => {
+    if (upgrade)
+      await query('UPDATE users SET password_hash=$1 WHERE id=$2 AND password_hash=$3', [
+        upgrade,
+        user.id,
+        user.password_hash,
+      ])
+    return session(query, user.id, 'account', guestHeader)
+  })
 }
 
 export async function authenticate(db: Pick<Database, 'query'>, header?: string) {
   const token = header?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i)?.[1]
   if (token) {
-    const [user] = await db.query<{ id: string; profile: Profile; digest: string }>(
-      `SELECT id, profile, digest FROM users JOIN sessions ON users.id=sessions.user_id
+    const [user] = await db.query<{
+      id: string
+      profile: Profile
+      digest: string
+      registered: boolean
+    }>(
+      `SELECT id, profile, digest, email IS NOT NULL AS registered FROM users JOIN sessions ON users.id=sessions.user_id
        WHERE digest IN ($1, 'guest:' || $1) AND expires_at>now()`,
       [digest(token)],
     )

@@ -4,6 +4,7 @@ import type { Profile } from '../server/auth/index.ts'
 // Vercel sets the public Render origin at build time. Local builds use Express directly.
 const apiRoot = (import.meta.env.VITE_API_ORIGIN?.replace(/\/+$/, '') ?? '') + '/api/'
 
+export const mcpEndpoint = new URL('/mcp', new URL(apiRoot, location.origin)).href
 export const initial: Profile = { city: 'Bengaluru', diet: 'veg', budget: 500, allergens: [] }
 const token = () => sessionStorage.getItem('twiggy-token')
 export class CartConflict extends Error {}
@@ -14,6 +15,7 @@ export async function api<T>(
   bearer = token(),
 ): Promise<T> {
   const response = await fetch(apiRoot + path, {
+    signal: AbortSignal.timeout(75000),
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -54,10 +56,12 @@ export async function load() {
         if ('state' in event) chat = event.state
       })
   }
+  sessionStorage.setItem('twiggy-member', String(!chat.guest))
   return { profile, chat }
 }
 export async function chatStream(action: Action, onEvent: (event: Event) => void) {
   const response = await fetch(apiRoot + 'chat', {
+    signal: AbortSignal.timeout(75000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
     body: JSON.stringify(action),

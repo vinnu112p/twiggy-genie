@@ -233,6 +233,7 @@ h1 em {
 }
 .loading .genie {
   width: 185px;
+  height: auto;
 }
 .home .composeWrap {
   background: linear-gradient(to right, #fff0db, #ffddaa);

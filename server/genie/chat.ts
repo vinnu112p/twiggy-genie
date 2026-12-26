@@ -7,6 +7,7 @@ import { createMcpServer } from '../mcp.ts'
 import type { Profile } from '../auth/index.ts'
 import type { Database } from '../db/index.ts'
 import { tools, type ToolName } from '../commerce/tools.ts'
+import { recentOrders } from '../commerce/orders.ts'
 import { AppError } from '../errors.ts'
 import { interpret, mergeLimits, normalize, hinglish } from './intent.ts'
 import type { Planner, Plan } from './model.ts'
@@ -520,7 +521,9 @@ export function chat(db: Database, planner?: Planner, now = Date.now): RequestHa
       await client.connect(transport)
       if (input) res.type('application/x-ndjson')
       let cart = await call('view_cart')
-      if (!input) {
+      if (!input && res.locals.user.registered) {
+        state.orders = await recentOrders(db.query, id, now())
+      } else if (!input) {
         for (const [index, order] of state.orders.entries()) {
           if (!['CANCELLED', 'DELIVERED'].includes(order.status))
             state.orders[index] = await call('track_order', { order_id: order.order_id })

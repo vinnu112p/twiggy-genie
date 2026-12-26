@@ -287,12 +287,12 @@ export async function place(
 
 type StoredOrder = { id: string; snapshot: Cart; placed_ms: number; cancelled: boolean }
 
-export async function recentOrders(query: Query, userId: string) {
+export async function recentOrders(query: Query, userId: string, now = Date.now()) {
   const orders = await query<StoredOrder>(
     'SELECT * FROM orders WHERE user_id=$1 ORDER BY placed_ms DESC LIMIT 10',
     [userId],
   )
-  return orders.map((row) => orderSummary(row, Date.now()))
+  return orders.map((row) => orderSummary(row, now))
 }
 
 export async function order(
