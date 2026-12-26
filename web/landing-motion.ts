@@ -8,8 +8,32 @@ gsap.registerPlugin(ScrollTrigger)
 export function startLandingMotion(root: HTMLElement) {
   const media = gsap.matchMedia(root)
   media.add('(prefers-reduced-motion: no-preference)', () => {
-    const lenis = new Lenis({ anchors: true, smoothWheel: true, lerp: 0.13 })
+    const lenis = new Lenis({ smoothWheel: true, lerp: 0.13 })
     lenis.on('scroll', ScrollTrigger.update)
+    const scrollToSection = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return
+      if (!(event.target instanceof Element)) return
+      const link = event.target.closest<HTMLAnchorElement>(
+        'a[href="#menu"], a[href="#how-mcp-works"]',
+      )
+      const section = link && root.querySelector<HTMLElement>(link.hash)
+      if (!link || !section) return
+      event.preventDefault()
+      const position = window.scrollY
+      const target = position + section.getBoundingClientRect().top
+      if (location.hash !== link.hash) history.pushState(null, '', link.hash)
+      // Focus may have scrolled the header back into view before this click.
+      lenis.scrollTo(position, { immediate: true })
+      lenis.scrollTo(target)
+    }
+    root.addEventListener('click', scrollToSection)
     const marquee = root.querySelector<HTMLElement>('.flavorTrack')
     const firstRun = marquee?.firstElementChild
     const marqueeButton = root.querySelector<HTMLElement>('.flavorStrip')
@@ -107,6 +131,7 @@ export function startLandingMotion(root: HTMLElement) {
     }
 
     return () => {
+      root.removeEventListener('click', scrollToSection)
       gsap.ticker.remove(tick)
       resize.disconnect()
       if (marquee) {
