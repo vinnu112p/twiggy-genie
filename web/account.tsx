@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Profile } from '../server/auth/index.ts'
 import { api, CartConflict, DuplicateContact } from './client.ts'
-import { ArrowRight, Plug } from 'lucide-react'
+import { ArrowRight, CircleHelp, History, Plug, UserRound } from 'lucide-react'
 export const diets = {
   veg: 'Vegetarian',
   nonveg: 'Non-vegetarian',
@@ -96,6 +96,7 @@ export function Preferences({
   save: (p: Profile) => Promise<void>
 }) {
   const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   return (
     <form
@@ -104,8 +105,11 @@ export function Preferences({
         e.preventDefault()
         if (busy) return
         setBusy(true)
+        setError('')
+        setSaved(false)
         try {
           await save(delivery(new FormData(e.currentTarget), profile))
+          setSaved(true)
         } catch (e) {
           setError((e as Error).message)
         } finally {
@@ -115,6 +119,7 @@ export function Preferences({
     >
       <Delivery profile={profile} />
       {error && <p role="alert">{error}</p>}
+      {saved && <p role="status">Preferences saved.</p>}
       <button className="primary" disabled={busy}>
         {busy ? 'Saving…' : 'Save preferences'}
       </button>
@@ -151,6 +156,9 @@ export function Account({
   signup,
   switchMode,
   openMcp,
+  openProfile,
+  openOrders,
+  openHelp,
   connectAfterLogin,
 }: {
   profile: Profile
@@ -159,6 +167,9 @@ export function Account({
   signup: boolean
   switchMode: () => void
   openMcp: () => void
+  openProfile: () => void
+  openOrders: () => void
+  openHelp: () => void
   connectAfterLogin: boolean
 }) {
   const [details, setDetails] = useState(false)
@@ -173,10 +184,28 @@ export function Account({
     return (
       <div className="fields">
         <p>Signed in · {profile.city}</p>
-        <button className="primary" onClick={openMcp}>
-          <Plug size={19} />
-          MCP connections <ArrowRight size={18} />
-        </button>
+        <div className="accountOptions">
+          <button onClick={openProfile}>
+            <UserRound size={20} />
+            <span>Profile</span>
+            <ArrowRight size={16} />
+          </button>
+          <button onClick={openOrders}>
+            <History size={20} />
+            <span>Orders</span>
+            <ArrowRight size={16} />
+          </button>
+          <button onClick={openMcp}>
+            <Plug size={20} />
+            <span>MCP connections</span>
+            <ArrowRight size={16} />
+          </button>
+          <button onClick={openHelp}>
+            <CircleHelp size={20} />
+            <span>Help</span>
+            <ArrowRight size={16} />
+          </button>
+        </div>
         <button
           className="outlined"
           disabled={busy}

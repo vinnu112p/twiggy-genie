@@ -51,6 +51,17 @@ export function Connections({ guest, login }: { guest: boolean; login: () => voi
         Connect a trusted assistant to your Twiggy cart using Streamable HTTP. It can view your
         delivery details, edit the cart and place or cancel simulated orders.
       </p>
+      <details className="connectionHelp">
+        <summary>How to connect an assistant</summary>
+        <ol>
+          <li>Create a separate token for your assistant.</li>
+          <li>In its connection settings, add the server URL below as a remote MCP server.</li>
+          <li>
+            Use the token as the bearer credential. Return here to review status or revoke access.
+          </li>
+        </ol>
+        <p>Your client must support remote MCP with a bearer token.</p>
+      </details>
       <div className="connection">
         <strong>MCP server URL</strong>
         <code>{mcpEndpoint}</code>

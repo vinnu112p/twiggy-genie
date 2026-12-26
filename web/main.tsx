@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
+  Flame,
+  Wallet,
+  MessageCircle,
   Shuffle,
   Sparkles,
   Star,
   Bike,
-  ArrowUpRight,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -32,19 +34,29 @@ import { Account, Preferences, diets } from './account.tsx'
 import { api, load, chatStream, initial } from './client.ts'
 import type { Action, Chat, Trace, Turn, Cart, Order } from '../shared/chat.ts'
 import { Connections } from './connections.tsx'
+import { ThemeButton } from './theme.tsx'
+import { AccountProfile } from './profile.tsx'
+import './app.css'
 
 const starters = [
-  ['Under ₹300', 'Suggest me something under ₹300', 0],
-  ['Something spicy', 'Show me something spicy', 1],
-  ['In 30 minutes', 'Find food within 30 minutes', 4],
-  ['Sweet treats', 'Show me desserts', 5],
-  ['Biryani', 'Show me biryani', 3],
-  ['Street food', 'Suggest street food', 8],
-  ['South Indian', 'Show me South Indian food', 7],
-  ['North Indian', 'Show me North Indian food', 2],
+  ['Under ₹300', 'Suggest me something under ₹300', Wallet],
+  ['Something spicy', 'Show me something spicy', Flame],
+  ['In 30 minutes', 'Find food within 30 minutes', Clock3],
+  ['Sweet treats', 'Show me desserts', Sparkles],
+  ['Biryani', 'Show me biryani', Utensils],
+  ['Street food', 'Suggest street food', Utensils],
+  ['South Indian', 'Show me South Indian food', Leaf],
+  ['North Indian', 'Show me North Indian food', Utensils],
 ] as const
 type Panel =
-  'MCP connections' | 'Create account' | 'Preferences' | 'Account' | 'Your orders' | 'Your cart'
+  | 'MCP connections'
+  | 'Create account'
+  | 'Preferences'
+  | 'Account'
+  | 'Profile'
+  | 'Help'
+  | 'Your orders'
+  | 'Your cart'
 type Send = (action: Action) => void
 const money = (v: number) => '₹' + v.toLocaleString('en-IN')
 
@@ -52,17 +64,14 @@ function Welcome() {
   return (
     <div className="welcome">
       <div className="intro">
-        <div className="eyebrow">
-          <Sparkles size={16} fill="currentColor" /> Ask Genie
-        </div>
+        <p className="appEyebrow">
+          <Sparkles size={17} /> Ask Genie
+        </p>
         <h1>
-          What are you
-          <br />
-          <em>craving</em> today?
+          What sounds <em>good?</em>
         </h1>
-        <p>Tell me your budget, tastes or dietary needs.</p>
+        <p>Tell Genie what you’re craving. Add a budget, delivery time or ingredients to avoid.</p>
       </div>
-      <img className="genie" width="768" height="512" src="/genie.webp" alt="" />
     </div>
   )
 }
@@ -72,17 +81,19 @@ function QuickPicks({ send }: { send: Send }) {
   return (
     <section className="picks" aria-label="Quick picks">
       <div className="line">
-        <h2>Quick picks</h2>
+        <h2>Try asking</h2>
         <button onClick={() => setOffset(offset ? 0 : 4)}>
-          <Shuffle size={16} /> Shuffle
+          <Shuffle size={16} /> More ideas
         </button>
       </div>
       <div className="starters">
-        {starters.slice(offset, offset + 4).map(([title, message, tile]) => (
+        {starters.slice(offset, offset + 4).map(([title, message, Icon]) => (
           <button key={title} onClick={() => send({ message })}>
-            <FoodPhoto tile={tile} />
-            <ArrowUpRight size={18} />
+            <span className="starterIcon">
+              <Icon size={20} />
+            </span>
             <span>{title}</span>
+            <ArrowRight size={16} className="starterArrow" />
           </button>
         ))}
       </div>
@@ -396,8 +407,11 @@ export default function App() {
     }
   }, [activeOrders, busy, !!chat])
   useEffect(() => {
-    if (panel) dialog.current?.showModal()
-    else dialog.current?.close()
+    const modal = dialog.current
+    if (!modal) return
+    if (!panel) modal.close()
+    else if (!modal.open) modal.showModal()
+    else modal.querySelector<HTMLElement>('[data-panel-title]')?.focus()
   }, [panel, !!chat])
   useEffect(() => {
     const el = scroll.current
@@ -419,11 +433,11 @@ export default function App() {
       </div>
     )
   }
-  const send = async (action: Action) => {
+  const send = async (action: Action, keepPanel = false) => {
     if (busy) return
     setError('')
     setBusy(true)
-    setPanel(undefined)
+    if (!keepPanel) setPanel(undefined)
     const partial: Turn = { user: 'message' in action ? action.message : '', text: '', calls: [] }
     setDraft(partial)
     if ('message' in action) setInput('')
@@ -447,20 +461,25 @@ export default function App() {
   const submit = () => {
     if (input.trim() && !busy) void send({ message: input.trim() })
   }
+  const savePreferences = async (value: typeof profile) => {
+    if (busy) throw Error('Wait for the current reply to finish.')
+    setProfile(await api('profile', value, 'PUT'))
+    await send({ reset: true }, true)
+  }
   const welcome = !chat.turns.length && !draft
   const count = chat.cart.items.reduce((n, i) => n + i.quantity, 0)
   const accountTitle = chat.guest ? (count ? 'Sign in to order' : 'Sign in') : 'Account'
   return (
-    <div className="shell">
+    <div className="shell genieApp">
       <header>
-        <nav>
+        <nav aria-label="Genie navigation">
           <a href="#" className="brand" aria-label="Twiggy Genie home">
             <img src="/mark.svg" alt="" />
             <span>
               Twiggy <em>Genie</em>
             </span>
           </a>
-          <button className="city" onClick={() => setPanel('Preferences')}>
+          <button className="city" onClick={() => setPanel(chat.guest ? 'Preferences' : 'Profile')}>
             <MapPin size={18} />
             {profile.city}
             <ChevronDown size={15} />
@@ -482,6 +501,7 @@ export default function App() {
             {activeOrders ? <Bike size={20} /> : <History size={20} />}
             <span>Orders</span>
           </button>
+          <ThemeButton />
           <button
             aria-label={chat.guest ? 'Sign in' : 'Account'}
             className={chat.guest ? 'avatar login' : 'avatar icon'}
@@ -567,9 +587,7 @@ export default function App() {
                     submit()
                   }
                 }}
-                placeholder={
-                  welcome ? 'Try “Something spicy under ₹300 in 30 minutes”' : 'Message Genie…'
-                }
+                placeholder={welcome ? 'Ask for something spicy under ₹300…' : 'Message Genie…'}
               />
               <div className="actions">
                 <button type="button" className="settings" onClick={() => setPanel('Preferences')}>
@@ -625,21 +643,40 @@ export default function App() {
           <div className="inside">
             {panel !== 'Your cart' && (
               <div className="line">
-                <h2>{panel === 'Account' ? accountTitle : panel}</h2>
+                <h2 tabIndex={-1} data-panel-title>
+                  {panel === 'Account' ? accountTitle : panel}
+                </h2>
                 <button className="icon" onClick={() => setPanel(undefined)} aria-label="Close">
                   <X />
                 </button>
               </div>
             )}
-            {panel === 'Preferences' && (
-              <Preferences
-                profile={profile}
-                save={async (p) => {
-                  if (busy) throw Error('Wait for the current reply to finish.')
-                  setProfile(await api('profile', p, 'PUT'))
-                  await send({ reset: true })
-                }}
-              />
+            {panel === 'Preferences' && <Preferences profile={profile} save={savePreferences} />}
+            {panel === 'Profile' && <AccountProfile profile={profile} save={savePreferences} />}
+            {panel === 'Help' && (
+              <div className="fields helpPanel">
+                <section>
+                  <h3>Ordering with Genie</h3>
+                  <p>
+                    Try “Something spicy and vegetarian under ₹300.” Review your cart before
+                    confirming. Orders in this demo are simulated.
+                  </p>
+                </section>
+                <section>
+                  <h3>Tracking and cancellation</h3>
+                  <p>Open Orders to track a delivery or cancel before preparation begins.</p>
+                </section>
+                <section>
+                  <h3>Using your assistant</h3>
+                  <p>
+                    Open MCP connections to set up a compatible client, see connected agents or
+                    revoke their access.
+                  </p>
+                </section>
+                <button className="outlined" onClick={() => setPanel('MCP connections')}>
+                  <MessageCircle size={18} /> Open MCP connections
+                </button>
+              </div>
             )}
             {(panel === 'Account' || panel === 'Create account') && (
               <Account
@@ -649,6 +686,9 @@ export default function App() {
                 signup={panel === 'Create account'}
                 switchMode={() => setPanel(panel === 'Account' ? 'Create account' : 'Account')}
                 openMcp={() => setPanel('MCP connections')}
+                openProfile={() => setPanel('Profile')}
+                openOrders={() => setPanel('Your orders')}
+                openHelp={() => setPanel('Help')}
                 connectAfterLogin={connectAfterLogin}
               />
             )}

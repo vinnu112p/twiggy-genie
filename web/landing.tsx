@@ -8,17 +8,13 @@ import {
   Flame,
   Leaf,
   MessageCircle,
-  Monitor,
-  Moon,
-  Pause,
-  Play,
   Plug,
   ShieldCheck,
   Sparkles,
-  Sun,
   Wallet,
 } from 'lucide-react'
 import './landing.css'
+import { ThemeButton } from './theme.tsx'
 
 const cities = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune']
 const prompts = [
@@ -48,29 +44,28 @@ const prompts = [
 function FlavorStrip() {
   const [paused, setPaused] = useState(false)
   return (
-    <div className="flavorStrip" aria-label="Six delivery cities">
-      <div className="flavorClip">
-        <div className="flavorTrack" data-paused={paused}>
+    <button
+      type="button"
+      className="flavorStrip"
+      aria-pressed={paused}
+      onClick={() => setPaused(!paused)}
+      aria-label={'Pause city marquee: ' + cities.join(', ')}
+    >
+      <span className="flavorClip" aria-hidden="true">
+        <span className="flavorTrack" data-paused={paused}>
           {[0, 1].map((copy) => (
-            <ul key={copy} aria-hidden={copy === 1 || undefined}>
+            <span className="cityRun" key={copy}>
               {cities.map((city) => (
-                <li key={city}>
+                <span className="marqueeCity" key={city}>
                   {city}
-                  <span aria-hidden="true">✳</span>
-                </li>
+                  <Flame size={18} />
+                </span>
               ))}
-            </ul>
+            </span>
           ))}
-        </div>
-      </div>
-      <button
-        className="flavorControl"
-        onClick={() => setPaused(!paused)}
-        aria-label={paused ? 'Resume city marquee' : 'Pause city marquee'}
-      >
-        {paused ? <Play size={18} /> : <Pause size={18} />}
-      </button>
-    </div>
+        </span>
+      </span>
+    </button>
   )
 }
 
@@ -93,7 +88,7 @@ function AssistantGuide() {
   return (
     <section className="assistantGuide" id="how-mcp-works" aria-labelledby="mcp-heading">
       <div className="guideInner">
-        <div className="guideCopy" data-reveal>
+        <div className="guideCopy">
           <p className="landingKicker">
             <Plug size={17} /> Order from your assistant
           </p>
@@ -103,65 +98,77 @@ function AssistantGuide() {
             <em>Same Twiggy cart.</em>
           </h2>
           <p>
-            MCP lets a compatible assistant search Twiggy and prepare an order in the chat you
-            already use.
+            MCP is how an assistant talks to Twiggy. Connect it once, ask for a meal in your usual
+            chat, and approve the cart when it looks right.
           </p>
-          <ol className="guideSteps">
-            <li>
-              <Plug size={20} />
-              <div>
-                <strong>Connect Twiggy</strong>
-                <p>
-                  Open MCP settings and add Twiggy’s link and your private token to your assistant.
-                </p>
-              </div>
-            </li>
-            <li>
-              <MessageCircle size={20} />
-              <div>
-                <strong>Ask for a meal</strong>
-                <p>Tell your assistant what you want. It checks Twiggy and shows the cart.</p>
-              </div>
-            </li>
-            <li>
-              <Check size={20} />
-              <div>
-                <strong>Approve when you’re ready</strong>
-                <p>Review the total and confirm in the same chat.</p>
-              </div>
-            </li>
-          </ol>
           <a href="#mcp" className="landingButton">
             Open MCP settings <ArrowUpRight size={19} />
           </a>
+          <p className="compatibilityNote">
+            Use a client that supports remote MCP and Twiggy’s bearer tokens. Setup varies by
+            client.
+          </p>
         </div>
-        <div
-          className="guideArt"
-          data-reveal
-          aria-label="A compatible assistant connects to Twiggy over MCP"
-          role="img"
-        >
-          <div className="guideOrbit" />
-          <img
-            src="/chilli-paneer-hero-small.webp"
-            width="600"
-            height="600"
-            alt=""
-            loading="lazy"
-          />
-          <div className="guideWire">
-            <span>
-              <MessageCircle size={19} /> Your assistant
-            </span>
-            <i />
-            <span>
-              <img src="/mark.svg" alt="" width="24" height="24" /> Twiggy
-            </span>
-          </div>
-          <div className="guideTag">
-            <Check size={16} /> Cart ready for review
-          </div>
-          <Chilli className="guideChilli" />
+        <div className="mcpStory">
+          <article className="mcpPanel" data-reveal>
+            <div className="mcpPanelHead">
+              <Plug size={22} />
+              <h3>Connect Twiggy</h3>
+            </div>
+            <p>
+              Add Twiggy from your assistant’s connector settings. Create a token in Twiggy for each
+              connection.
+            </p>
+            <div className="assistantNodes" aria-label="Example assistant apps">
+              <span>
+                <MessageCircle size={17} />
+                ChatGPT
+              </span>
+              <span>
+                <Sparkles size={17} />
+                Claude
+              </span>
+              <span>
+                <ArrowUpRight size={17} />
+                Antigravity
+              </span>
+            </div>
+            <svg className="mcpPaths" viewBox="0 0 360 80" aria-hidden="true" fill="none">
+              <path d="M55 0 C55 53 180 26 180 79 M180 0 V79 M305 0 C305 53 180 26 180 79" />
+            </svg>
+            <div className="twiggyNode">
+              <img src="/mark.svg" alt="" width="34" height="34" />
+              Twiggy
+            </div>
+          </article>
+          <article className="mcpPanel" data-reveal>
+            <div className="mcpPanelHead">
+              <MessageCircle size={22} />
+              <h3>Ask in your chat</h3>
+            </div>
+            <div className="mcpPrompt">“Find me something spicy and vegetarian under ₹300.”</div>
+            <p className="mcpResponse">
+              <img src="/mark.svg" alt="" width="24" height="24" />
+              Twiggy checks the menu and sends the matches back to your assistant.
+            </p>
+          </article>
+          <article className="mcpPanel" data-reveal>
+            <div className="mcpPanelHead">
+              <ShieldCheck size={22} />
+              <h3>Review and approve</h3>
+            </div>
+            <div className="mcpReceipt">
+              <div>
+                <strong>Cart preview</strong>
+                <span>1 × Mysore Masala Dosa</span>
+              </div>
+              <strong>₹272</strong>
+            </div>
+            <p>
+              Your assistant shows the total and waits for your approval. The cart is also available
+              in Genie.
+            </p>
+          </article>
         </div>
       </div>
     </section>
@@ -170,15 +177,14 @@ function AssistantGuide() {
 
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null)
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? 'system')
-  const modes = ['system', 'light', 'dark']
-  const Theme = theme === 'system' ? Monitor : theme === 'light' ? Sun : Moon
-  const next = modes[(modes.indexOf(theme) + 1) % 3]
   const signedIn = sessionStorage.getItem('twiggy-member') === 'true'
 
   useEffect(() => {
     const element = root.current
     if (!element) return
+    if (location.hash === '#menu' || location.hash === '#how-mcp-works') {
+      element.querySelector(location.hash)?.scrollIntoView()
+    }
     let cancelled = false
     let cleanup: (() => void) | undefined
     const startMotion = () => {
@@ -215,17 +221,7 @@ export default function Landing() {
             <a href="#how-mcp-works">Connect an assistant</a>
           </div>
           <div className="landingNavActions">
-            <button
-              className="icon"
-              aria-label={'Theme: ' + theme + '. Switch to ' + next}
-              onClick={() => {
-                document.documentElement.dataset.theme = next
-                setTheme(next)
-                localStorage.setItem('twiggy-theme', next)
-              }}
-            >
-              <Theme size={18} />
-            </button>
+            <ThemeButton />
             <a href={signedIn ? '#chat' : '#signin'} className="landingSignIn">
               {signedIn ? 'Open chat' : 'Sign in'}
             </a>
@@ -273,7 +269,20 @@ export default function Landing() {
                 />
               </div>
               <div className="noodleLift" data-noodle-lift>
-                <img src="/noodle-lift.webp" width="500" height="750" alt="" />
+                <div className="noodleSink">
+                  {' '}
+                  <img src="/noodle-lift.webp" width="500" height="750" alt="" />
+                </div>
+              </div>
+              <div className="heroPlate heroRim" data-hero-plate>
+                <img
+                  src="/noodle-plate.webp"
+                  srcSet="/noodle-plate-small.webp 560w, /noodle-plate.webp 860w"
+                  sizes="(max-width: 740px) 86vw, 51vw"
+                  width="860"
+                  height="860"
+                  alt=""
+                />
               </div>
               <img
                 className="heroLime"
@@ -366,9 +375,14 @@ export default function Landing() {
               <span className="sceneTag sceneTagMatch">
                 <Leaf size={18} /> Match found · ₹272 · about 19 min
               </span>
-              <span className="sceneTag sceneTagReview">
-                <ShieldCheck size={18} /> Preview ready · approve to order
-              </span>
+              <div className="sceneTag sceneTagReview sceneCart">
+                <ShieldCheck size={20} />
+                <span>
+                  <strong>Genie cart</strong>
+                  <small>1 × Masala Dosa · Review ready</small>
+                </span>
+                <b>₹272</b>
+              </div>
             </div>
           </div>
           <p className="storyFinePrint">
@@ -377,10 +391,20 @@ export default function Landing() {
         </section>
         <AssistantGuide />
         <section className="landingEnd" data-reveal>
-          <h2>What are you craving?</h2>
-          <a className="landingButton" href="#chat">
-            Chat with Genie <ArrowUpRight size={20} />
-          </a>
+          <div>
+            <h2>What are you craving?</h2>
+            <a className="landingButton" href="#chat">
+              Chat with Genie <ArrowUpRight size={20} />
+            </a>
+          </div>
+          <img
+            className="endPlate"
+            src="/chilli-paneer-hero-small.webp"
+            alt=""
+            width="600"
+            height="600"
+            loading="lazy"
+          />
         </section>
       </main>
       <footer className="landingFooter">

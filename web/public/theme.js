@@ -1,8 +1,15 @@
+let theme
 try {
-  document.documentElement.dataset.theme = localStorage.getItem('twiggy-theme') || 'system'
+  theme = localStorage.getItem('twiggy-theme')
 } catch {
-  document.documentElement.dataset.theme = 'system'
+  // Use the initial device preference when storage is unavailable.
 }
+document.documentElement.dataset.theme =
+  theme === 'light' || theme === 'dark'
+    ? theme
+    : matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light'
 
 // Discover the hero image while the landing's JS module is still loading.
 if (!['#chat', '#signin', '#mcp', '#signup'].includes(location.hash)) {

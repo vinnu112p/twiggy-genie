@@ -8,24 +8,47 @@ gsap.registerPlugin(ScrollTrigger)
 export function startLandingMotion(root: HTMLElement) {
   const media = gsap.matchMedia(root)
   media.add('(prefers-reduced-motion: no-preference)', () => {
-    const lenis = new Lenis({ smoothWheel: true, lerp: 0.13 })
+    const lenis = new Lenis({ anchors: true, smoothWheel: true, lerp: 0.13 })
     lenis.on('scroll', ScrollTrigger.update)
-    const tick = (seconds: number) => lenis.raf(seconds * 1000)
+    const marquee = root.querySelector<HTMLElement>('.flavorTrack')
+    const firstRun = marquee?.firstElementChild
+    const marqueeButton = root.querySelector<HTMLElement>('.flavorStrip')
+    let runWidth = firstRun?.getBoundingClientRect().width ?? 0
+    let distance = 0
+    let speed = 48
+    const resize = new ResizeObserver(() => {
+      runWidth = firstRun?.getBoundingClientRect().width ?? 0
+    })
+    if (firstRun) resize.observe(firstRun)
+    if (marquee) marquee.dataset.driven = 'true'
+    const tick = (seconds: number, elapsedMs: number) => {
+      lenis.raf(seconds * 1000)
+      if (!marquee || !runWidth || !marqueeButton) return
+      const elapsed = Math.min(45, elapsedMs)
+      const targetSpeed = 48 + Math.min(Math.abs(lenis.velocity) * 12, 235)
+      speed += (targetSpeed - speed) * (1 - Math.exp(-elapsed / 210))
+      if (marquee.dataset.paused === 'true' || marqueeButton.matches(':hover,:focus-visible'))
+        return
+      distance = (distance + (speed * elapsed) / 1000) % runWidth
+      marquee.style.transform = `translate3d(${-distance}px,0,0)`
+    }
     gsap.ticker.add(tick)
 
-    // Move the lifted bite and plate on separate layers as the hero leaves view.
+    // Conceal the descending ends behind the plate before lifting the chopsticks away.
     const hero = gsap.timeline({
-      scrollTrigger: { trigger: '.landingHero', start: 'top top', end: 'bottom 30%', scrub: 0.6 },
+      scrollTrigger: { trigger: '.landingHero', start: 'top top', end: 'bottom 18%', scrub: 0.85 },
+      defaults: { ease: 'sine.inOut' },
     })
     hero
-      .to(
-        '[data-noodle-lift]',
-        { yPercent: 28, xPercent: -13, scale: 0.91, rotation: -14, ease: 'none' },
-        0,
-      )
-      .to('[data-hero-plate]', { yPercent: -8, rotation: -6, ease: 'none' }, 0)
-      .to('.heroLime', { xPercent: -54, yPercent: 42, rotation: -25, ease: 'none' }, 0)
-      .to('[data-noodle-lift]', { opacity: 0, duration: 0.23, ease: 'power1.in' }, 0.32)
+      .to('[data-noodle-lift]', { yPercent: 23, xPercent: -10, rotation: -8, duration: 0.56 }, 0)
+      .to('[data-hero-plate]', { yPercent: -3, rotation: -3, duration: 0.45 }, 0)
+      .to('.heroRim', { opacity: 1, duration: 0.16 }, 0.29)
+      .to('.noodleSink', { clipPath: 'inset(0% 0% 51% 0%)', duration: 0.38 }, 0.25)
+      .to('[data-hero-plate]', { yPercent: -1, scale: 1.025, rotation: -4.5, duration: 0.24 }, 0.49)
+      .to('[data-hero-plate]', { yPercent: 3, scale: 1, duration: 0.25 }, 0.73)
+      .to('[data-noodle-lift]', { yPercent: -10, xPercent: 17, rotation: 4, duration: 0.43 }, 0.57)
+      .to('[data-noodle-lift]', { opacity: 0, duration: 0.25 }, 0.75)
+      .to('.heroLime', { xPercent: -46, yPercent: 36, rotation: -25, duration: 1 }, 0)
 
     // Keep the visual beside the readable chapters and choreograph both dish cutouts.
     const story = gsap.timeline({
@@ -59,8 +82,19 @@ export function startLandingMotion(root: HTMLElement) {
         0.4,
       )
       .to('.sceneTagMatch', { opacity: 0, y: -14, duration: 0.14 }, 0.65)
-      .to('.sceneTagReview', { opacity: 1, y: 0, duration: 0.19 }, 0.75)
+      .to('.scenePlateDosa', { yPercent: -5, rotation: -8, scale: 0.94, duration: 0.2 }, 0.76)
+      .to('.sceneTagReview', { opacity: 1, y: 0, duration: 0.21 }, 0.75)
       .to('.sceneOrbit', { rotation: 55, ease: 'none', duration: 1 }, 0)
+
+    gsap.fromTo(
+      '.mcpPaths path',
+      { strokeDashoffset: 100 },
+      {
+        strokeDashoffset: 0,
+        duration: 1,
+        scrollTrigger: { trigger: '.mcpPaths', start: 'top 94%', end: 'center 61%', scrub: 0.65 },
+      },
+    )
 
     for (const section of root.querySelectorAll('[data-reveal]')) {
       gsap.from(section, {
@@ -74,6 +108,11 @@ export function startLandingMotion(root: HTMLElement) {
 
     return () => {
       gsap.ticker.remove(tick)
+      resize.disconnect()
+      if (marquee) {
+        delete marquee.dataset.driven
+        marquee.style.removeProperty('transform')
+      }
       lenis.destroy()
     }
   })

@@ -1,0 +1,180 @@
+.genieApp .home .flow {
+  flex: 0 0 auto;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+}
+.genieApp .home .conversation {
+  padding-inline: 2px;
+  padding-top: clamp(6px, 2vh, 22px);
+}
+.genieApp .welcome {
+  padding: 16px 0 27px;
+}
+.genieApp .intro h1 {
+  font-size: clamp(37px, 7.3cqw, 73px);
+  color: var(--ink);
+  letter-spacing: -0.067em;
+  text-wrap: balance;
+}
+.genieApp .welcome .appEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 13px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--red);
+}
+.genieApp .welcome p {
+  max-width: 55ch;
+  font-size: clamp(15px, 2.05cqw, 18px);
+  color: var(--muted);
+}
+.genieApp .home .composeWrap {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.genieApp .home .composer {
+  padding: 14px 16px 12px;
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: 0 6px 22px #18150f12;
+}
+.genieApp .home .picks {
+  flex: none;
+  margin-top: 22px;
+}
+.genieApp .picks h2 {
+  font-size: 21px;
+}
+.genieApp .picks .line button {
+  color: var(--muted);
+}
+.genieApp .picks .line {
+  margin-bottom: 8px;
+}
+.genieApp .starters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.genieApp .starters button {
+  min-height: 56px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 750;
+  align-items: center;
+  justify-content: start;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.genieApp .starters button::before {
+  display: none;
+}
+.genieApp .starters button:hover {
+  background: var(--raised);
+  border-color: var(--red);
+}
+.genieApp .starterIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--red);
+}
+.genieApp .starters .starterArrow {
+  position: static;
+  margin-left: auto;
+  background: none;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.genieApp .empty {
+  background: radial-gradient(ellipse at center, var(--raised), transparent 68%);
+}
+.genieApp .empty p,
+.genieApp .eta,
+.genieApp .order p {
+  color: var(--muted);
+}
+.genieApp .basketHead,
+.genieApp .checkout {
+  border-color: var(--border);
+}
+.genieApp .timeline li.done span {
+  background: var(--success);
+  color: var(--surface);
+}
+.genieApp .mobileCart button {
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+.accountOptions {
+  display: grid;
+  gap: 7px;
+}
+.accountOptions button {
+  justify-content: start;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  font-size: 15px;
+  gap: 10px;
+}
+.accountOptions button svg {
+  color: var(--red);
+}
+.accountOptions button span {
+  flex: 1;
+  text-align: left;
+}
+.profileSections {
+  display: grid;
+  gap: 21px;
+  padding-top: 16px;
+}
+.profileSections section + section {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.helpPanel section p {
+  padding-top: 5px;
+}
+.themeButton {
+  flex: none;
+}
+@media (max-width: 620px) {
+  .genieApp nav {
+    gap: 1px;
+  }
+  .genieApp .themeButton {
+    width: 35px;
+  }
+  .genieApp .city {
+    margin-left: 1px;
+  }
+  .genieApp .home .conversation {
+    padding-top: 5px;
+  }
+  .genieApp .welcome {
+    padding-bottom: 17px;
+  }
+  .genieApp .starters button {
+    padding: 7px 8px;
+    gap: 5px;
+    font-size: 14px;
+  }
+  .genieApp .starters .starterArrow {
+    display: none;
+  }
+}

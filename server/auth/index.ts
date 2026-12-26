@@ -46,13 +46,14 @@ const credentials = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
   password: z.string().min(8).max(128),
 })
+const accountName = z
+  .string()
+  .trim()
+  .min(2)
+  .max(80)
+  .regex(/^[\p{L}\p{M} .'’-]+$/u)
 const signup = credentials.extend({
-  name: z
-    .string()
-    .trim()
-    .min(2)
-    .max(80)
-    .regex(/^[\p{L}\p{M} .'’-]+$/u),
+  name: accountName,
   mobile: mobileNumber.optional(),
   profile: profileSchema.extend({ address: z.string().trim().min(3).max(250) }),
 })
@@ -183,12 +184,8 @@ export async function login(db: Database, body: unknown, guestHeader?: string) {
     'SELECT id,password_hash FROM users WHERE email=$1 OR mobile=$2',
     ['email' in input ? input.email : null, 'mobile' in input ? input.mobile : null],
   )
-  const parts = user?.password_hash.split(':') ?? ['argon2id', 'unused-salt-0000', '00'.repeat(32)]
-  const legacy = parts.length === 2
-  const value = legacy
-    ? ((await legacyHash(input.password, parts[0], 64)) as Buffer)
-    : await passwordKey(input.password, parts[1])
-  if (!timingSafeEqual(value, Buffer.from(parts.at(-1)!, 'hex')) || !user)
+  const { matches, legacy } = await checkPassword(input.password, user?.password_hash)
+  if (!matches || !user)
     throw new AppError('LOGIN_FAILED', 'Invalid email, mobile number or password.', 401)
   const upgrade = legacy ? await passwordHash(input.password) : null
   return db.transaction(async (query) => {
@@ -200,6 +197,81 @@ export async function login(db: Database, body: unknown, guestHeader?: string) {
       ])
     return session(query, user.id, 'account', guestHeader)
   })
+}
+
+async function checkPassword(password: string, hash?: string) {
+  const parts = hash?.split(':') ?? ['argon2id', 'unused-salt-0000', '00'.repeat(32)]
+  const legacy = parts.length === 2
+  const value = legacy
+    ? ((await legacyHash(password, parts[0], 64)) as Buffer)
+    : await passwordKey(password, parts[1])
+  return { matches: timingSafeEqual(value, Buffer.from(parts.at(-1)!, 'hex')), legacy }
+}
+
+export type AccountDetails = { name: string | null; email: string; mobile: string | null }
+
+export async function getAccount(db: Database, id: string) {
+  const [account] = await db.query<AccountDetails>(
+    'SELECT full_name AS name,email,mobile FROM users WHERE id=$1 AND email IS NOT NULL',
+    [id],
+  )
+  if (!account) throw new AppError('SIGN_IN_REQUIRED', 'Sign in to manage your profile.', 403)
+  return account
+}
+
+const accountUpdate = z.strictObject({
+  name: accountName,
+  email: credentials.shape.email,
+  mobile: mobileNumber.nullable(),
+  password: credentials.shape.password.optional(),
+})
+
+export async function updateAccount(db: Database, id: string, body: unknown) {
+  const details = accountUpdate.parse(body)
+  const [current] = await db.query<AccountDetails & { password_hash: string }>(
+    'SELECT full_name AS name,email,mobile,password_hash FROM users WHERE id=$1 AND email IS NOT NULL',
+    [id],
+  )
+  if (!current) throw new AppError('SIGN_IN_REQUIRED', 'Sign in to manage your profile.', 403)
+
+  if (details.email !== current.email || details.mobile !== current.mobile) {
+    if (
+      !details.password ||
+      !(await checkPassword(details.password, current.password_hash)).matches
+    )
+      throw new AppError(
+        'PASSWORD_REQUIRED',
+        'Enter your current password to change sign-in details.',
+        403,
+      )
+  }
+  try {
+    const [updated] = await db.query<AccountDetails>(
+      `UPDATE users SET full_name=$1, email=$2, mobile=$3
+       WHERE id=$4 AND email=$5 AND mobile IS NOT DISTINCT FROM $6 AND password_hash=$7
+       RETURNING full_name AS name,email,mobile`,
+      [
+        details.name,
+        details.email,
+        details.mobile,
+        id,
+        current.email,
+        current.mobile,
+        current.password_hash,
+      ],
+    )
+    if (!updated)
+      throw new AppError('ACCOUNT_CHANGED', 'Your profile changed. Reopen it and try again.', 409)
+    return updated
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505')
+      throw new AppError(
+        'ACCOUNT_CONFLICT',
+        'This email or mobile number is already registered.',
+        409,
+      )
+    throw error
+  }
 }
 
 export async function authenticate(db: Pick<Database, 'query'>, header?: string) {

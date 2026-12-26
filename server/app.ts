@@ -1,7 +1,15 @@
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { ZodError } from 'zod'
-import { authenticate, checkSignupContact, login, register, updateProfile } from './auth/index.ts'
+import {
+  authenticate,
+  checkSignupContact,
+  login,
+  register,
+  updateProfile,
+  getAccount,
+  updateAccount,
+} from './auth/index.ts'
 import { tools, type ToolName } from './commerce/tools.ts'
 import type { Database } from './db/index.ts'
 import { AppError } from './errors.ts'
@@ -131,6 +139,12 @@ export function createApp(
   app.post('/api/auth/logout', async (_req, res) => {
     await db.query('DELETE FROM sessions WHERE digest=$1', [res.locals.user.digest])
     res.sendStatus(204)
+  })
+  app.get('/api/account', async (_req, res) => {
+    res.json(await getAccount(db, res.locals.user.id))
+  })
+  app.put('/api/account', authLimit, async (req, res) => {
+    res.json(await updateAccount(db, res.locals.user.id, req.body))
   })
   app.get('/api/profile', (_req, res) => {
     res.json(res.locals.user.profile)

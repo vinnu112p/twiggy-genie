@@ -1,4 +1,4 @@
-import { before, after, test } from 'node:test'
+import { before, beforeEach, after, afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, scryptSync } from 'node:crypto'
 import type { Server } from 'node:http'
@@ -23,16 +23,22 @@ const diner = () => ({
 before(async () => {
   db = await connect(undefined, 'memory://')
   await prepare(db)
+})
+beforeEach(async () => {
   server = createApp(db, Date.now, undefined, {}).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = server.address()
   assert(address && typeof address !== 'string')
   base = 'http://127.0.0.1:' + address.port
 })
-after(async () => {
-  server.close()
-  await db.close()
-})
+afterEach(
+  () =>
+    new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()))
+      server.closeAllConnections()
+    }),
+)
+after(() => db.close())
 function request(path: string, token?: string, body?: unknown, method = body ? 'POST' : 'GET') {
   return fetch(base + '/api/' + path, {
     method,
@@ -107,6 +113,62 @@ test('signup catches duplicate contacts before delivery and on final submit with
   assert.equal((await ok('cart', guest)).total, 272)
   assert.equal((await ok('cart', member.token)).total, 0)
   assert.deepEqual(await db.query('SELECT * FROM welcome_emails'), [])
+})
+
+test('account settings stay owner-scoped and require the current password to change sign-in details', async () => {
+  const first = diner()
+  const second = diner()
+  const { token: owner } = await ok('auth/signup', undefined, first)
+  const { token: other } = await ok('auth/signup', undefined, second)
+  const { token: guest } = await ok('auth/guest', undefined, profile)
+  assert.equal((await request('account', guest)).status, 403)
+  const changed = { name: 'New Diner', email: diner().email, mobile: '9634500123' }
+  assert.equal((await request('account', guest, changed, 'PUT')).status, 403)
+  assert.equal((await request('account', owner, changed, 'PUT')).status, 403)
+  assert.equal(
+    (await request('account', owner, { ...changed, password: 'incorrect' }, 'PUT')).status,
+    403,
+  )
+  assert.equal(
+    (
+      await request(
+        'account',
+        owner,
+        { ...changed, email: second.email, password: first.password },
+        'PUT',
+      )
+    ).status,
+    409,
+  )
+  assert.equal(
+    (
+      await request(
+        'account',
+        owner,
+        { ...changed, userId: second.email, password: first.password },
+        'PUT',
+      )
+    ).status,
+    400,
+  )
+  const saved = await request('account', owner, { ...changed, password: first.password }, 'PUT')
+  assert.equal(saved.status, 200)
+  assert.deepEqual(await saved.json(), changed)
+  assert.deepEqual(await ok('account', other), {
+    name: second.name,
+    email: second.email,
+    mobile: null,
+  })
+  assert.equal(
+    (await request('auth/login', undefined, { email: first.email, password: first.password }))
+      .status,
+    401,
+  )
+  assert.equal(
+    (await request('auth/login', undefined, { mobile: changed.mobile, password: first.password }))
+      .status,
+    200,
+  )
 })
 
 test('legacy login upgrades the stored password hash and keeps existing accounts usable', async () => {
