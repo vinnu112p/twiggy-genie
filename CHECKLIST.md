@@ -10,8 +10,17 @@
 - [x] **M4** Chat through the same tools, clarify ambiguous input, support follow-ups, show the live cart and request explicit confirmation.
 - [x] **M5** Enforce eligibility, ownership, restaurant availability, approval expiry, single use and double confirmation above ₹2,000 in commerce. Exclude untrusted catalogue descriptions.
 - [x] **M6** Run all 40 supplied intents offline and publish success, violations, average calls, latency and cost. Current offline result is **34/40** with **zero detected violations**. [Benchmark and misses](README.md#benchmark-results).
-- [ ] Repeat the complete hosted benchmark on the final revision. Record real provider failures and preserve all 40 cases in the denominator.
+- [x] Publish [ARCHITECTURE.md](ARCHITECTURE.md) with the deployment and confirmation flow. Verify the GitHub repository is public. It was created at 13:37 IST on 22 December 2026.
+- [ ] Compare the repository timestamp with the unlock time shown in the participant portal.
+- [x] Repeat the 40-case hosted benchmark against the current backend. It scored 32/40 with zero detected violations. The README records the provider failure, all misses and partial cost coverage.
 - [ ] Rehearse the twenty-minute walkthrough, confirm the portal checklist and deadline, then submit the public repository, live web and Render endpoints. Keep the receipt.
+
+## Optional scoring
+
+- [x] **G1** Stream Genie replies and show tool calls in the chat.
+- [ ] **G2** Use past orders to recommend a customer's usual dishes. Order history is available for reference.
+- [ ] **G3** Push delivery updates into chat over SSE or WebSocket. The current tracking view refreshes by polling.
+- [x] **Bonus** Interpret common Hinglish prompts. Voice, group ordering and time- or weather-based suggestions remain outside this release.
 
 ## Before inviting real users
 
@@ -59,6 +68,7 @@ A first-time diner should be able to start a food search without creating an acc
 - [x] Include a shareable MCP settings entry, server URL, one-time token, reported client name, last access, expiry and revocation. No claim that an assistant is currently online.
 - [x] Support system/light/dark themes, keyboard focus, reduced motion, responsive layouts, food image disclosure, loading, empty, failed and successful states, and a React error boundary.
 - [x] Check the landing page at 375, 768 and 1440 px in both themes. Exercise keyboard entry and invalid-form focus. Test guest checkout, login, history and connector revocation in Chrome.
+- [x] Add the landing-page MCP walkthrough and responsive app skeleton. Verify anchor navigation, moving and paused marquee states, reduced motion, mobile widths and the path from food shortcuts to chat.
 - [ ] Complete a screen-reader and keyboard audit of every dialog. Measure text contrast, 44 px touch targets, type scale, zoom and safe areas. Test offline, slow and failed states across browsers and real phones.
 
 ## Conditional work

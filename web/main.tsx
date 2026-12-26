@@ -26,6 +26,7 @@ import {
   Utensils,
   ReceiptText,
 } from 'lucide-react'
+import { AppSkeleton } from './skeleton.tsx'
 import { FoodPhoto } from './art.tsx'
 import { Account, Preferences, diets } from './account.tsx'
 import { api, load, chatStream, initial } from './client.ts'
@@ -406,26 +407,18 @@ export default function App() {
     const top = latest.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
     el.scrollTop = Math.max(0, top - 8)
   }, [chat?.turns, draft])
-  if (!chat)
+  if (!chat) {
+    if (!error) return <AppSkeleton slow={slow} />
     return (
       <div className="loading">
         <img alt="" width="768" height="512" src="/genie.webp" className="genie" />
-        {error ? (
-          <>
-            <p role="alert">{error}</p>
-            <button className="primary" onClick={() => location.reload()}>
-              Try again
-            </button>
-          </>
-        ) : (
-          <p role="status">
-            {slow
-              ? 'Genie is waking up. The first visit can take about a minute.'
-              : 'Opening Genie…'}
-          </p>
-        )}
+        <p role="alert">{error}</p>
+        <button className="primary" onClick={() => location.reload()}>
+          Try again
+        </button>
       </div>
     )
+  }
   const send = async (action: Action) => {
     if (busy) return
     setError('')
@@ -524,7 +517,13 @@ export default function App() {
                     <div className="answer">
                       <LoaderCircle className="spin" />
                       <div>
-                        {draft.text || 'Checking your request…'}
+                        {draft.text || (
+                          <div className="skReply">
+                            <span role="status">Checking your request…</span>
+                            <div className="skeleton skLine skMedium" aria-hidden="true" />
+                            <div className="skeleton skLine skShort" aria-hidden="true" />
+                          </div>
+                        )}
                         <ToolTrace calls={draft.calls} />
                       </div>
                     </div>

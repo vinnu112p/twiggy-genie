@@ -130,6 +130,8 @@ If Claude says the connector is unresponsive, open [service health](https://twig
 
 ## Architecture
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for deployment, request flow and checkout enforcement.
+
 ```mermaid
 flowchart LR
     Web[Vercel React chat] --> Genie[Render Genie server]
@@ -172,14 +174,15 @@ Reports are written locally to `output/eval-model.json`, `output/eval-local.json
 
 ### Benchmark results
 
-These are project measurements using all 40 supplied intents. The hosted row is a historical baseline from [Render revision 29b67d5](https://github.com/vinnu112p/twiggy-genie/commit/29b67d50dc2852876eb31b0f5ea6e23bcbea982a). The offline run exercises the current commerce and chat code. Neither run measures browser signup.
+These are project measurements using all 40 supplied intents. The two most recent runs use the commerce and chat code deployed at [revision d338fdd](https://github.com/vinnu112p/twiggy-genie/commit/d338fdd24335fe08f694981eb7cd0249f77bdf90). Browser signup is tested separately.
 
 | Run | Tasks passed | Detected constraint violations | Mean MCP calls | Mean latency | p95 latency | Estimated model cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Render + Neon + Groq `openai/gpt-oss-20b`, 23 Dec 2026 | 34/40 (85%) | 0 | 4.05 | 1,461 ms | 2,139 ms | US$0.00584 |
-| Offline rules, 26 Dec 2026 | 34/40 (85%) | 0 | 4.05 | 20 ms | 39 ms | US$0 |
+| Render + Neon + Groq `openai/gpt-oss-20b`, 27 Dec 2026 IST | 32/40 (80%) | 0 | 3.85 | 1,021 ms | 1,477 ms | US$0.00561 estimated for 39 cases with usage |
+| Offline rules, 27 Dec 2026 IST | 34/40 (85%) | 0 | 4.05 | 20 ms | 43 ms | US$0 |
 
-Groq cost is an estimate based on token usage and list prices. Six cases lacked matching catalogue options. Case 5 could not reach high-value checkout, case 6 named an unavailable restaurant, cases 15 and 29 requested unavailable chicken biryani, and cases 20 and 34 lacked matching desserts. Separate tests exercise double approval and untrusted catalogue text.
+Groq cost is estimated from token usage and list prices. Six cases failed in both recent runs. Case 5 could not reach high-value checkout, case 6 named an unavailable restaurant, cases 15 and 29 requested unavailable chicken biryani, and cases 20 and 34 lacked matching desserts. The hosted run also got an invalid model response on case 25 and returned no matching items on case 36. Separate tests exercise double approval and untrusted catalogue text.
 
 ### Verification
 
