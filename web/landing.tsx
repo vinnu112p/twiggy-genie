@@ -18,47 +18,45 @@ import {
   Sun,
   Wallet,
 } from 'lucide-react'
-import { FoodPhoto } from './art.tsx'
 import './landing.css'
 
-const dishes = [
-  { name: 'Dosa', tile: 0, prompt: 'Show me dosas under ₹300', caption: 'Crisp & golden' },
-  { name: 'Paneer', tile: 1, prompt: 'Find something spicy with paneer', caption: 'Rich & fiery' },
-  { name: 'Biryani', tile: 3, prompt: 'Find biryani for two', caption: 'Fragrant & slow cooked' },
-  { name: 'Desserts', tile: 5, prompt: 'Show me desserts', caption: 'A sweet finish' },
-]
-
-const steps = [
+const cities = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune']
+const prompts = [
   {
-    title: 'Connect once',
-    copy: 'In Twiggy, open MCP connections and create a private token. Add it with the server link in your compatible assistant.',
-    icon: Plug,
-  },
-  {
-    title: 'Ask for what you crave',
-    copy: 'Tell your assistant what sounds good, what to avoid and how much you want to spend. It checks the live Twiggy menu and builds your cart.',
+    label: 'Find a match',
+    title: 'Say what sounds good.',
+    copy: 'Give Genie a craving, a budget and anything you need to avoid. Start with one message.',
+    quote: 'Something spicy and vegetarian under ₹300. No peanuts, and I have 30 minutes.',
     icon: MessageCircle,
   },
   {
-    title: 'Review and confirm',
-    copy: 'Check the items, total and estimated delivery. Your assistant places the simulated order after you approve.',
+    label: 'Check the details',
+    title: 'See what fits.',
+    copy: 'Genie checks the Twiggy menu for matching dishes. See the price, listed allergens and delivery estimate together.',
+    quote: 'Mysore Masala Dosa · ₹272 · about 19 minutes',
+    icon: Leaf,
+  },
+  {
+    label: 'Review your cart',
+    title: 'You have the final say.',
+    copy: 'Ask for a change or review the cart as it is. Genie waits for you to approve before placing the simulated order.',
+    quote: 'Review your order · 1 dish · ₹272',
     icon: ShieldCheck,
   },
 ]
 
 function FlavorStrip() {
   const [paused, setPaused] = useState(false)
-  const flavors = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune']
   return (
     <div className="flavorStrip" aria-label="Six delivery cities">
       <div className="flavorClip">
         <div className="flavorTrack" data-paused={paused}>
           {[0, 1].map((copy) => (
             <ul key={copy} aria-hidden={copy === 1 || undefined}>
-              {flavors.map((city) => (
+              {cities.map((city) => (
                 <li key={city}>
                   {city}
-                  <Flame size={19} aria-hidden="true" />
+                  <span aria-hidden="true">✳</span>
                 </li>
               ))}
             </ul>
@@ -70,93 +68,100 @@ function FlavorStrip() {
         onClick={() => setPaused(!paused)}
         aria-label={paused ? 'Resume city marquee' : 'Pause city marquee'}
       >
-        {paused ? <Play size={19} /> : <Pause size={19} />}
+        {paused ? <Play size={18} /> : <Pause size={18} />}
       </button>
     </div>
   )
 }
 
+function Chilli({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} viewBox="0 0 100 115" fill="none">
+      <path d="M75 25C71 13 75 7 83 3" stroke="#386043" strokeWidth="6" strokeLinecap="round" />
+      <path
+        d="M83 26C92 40 83 66 61 88C49 100 27 110 7 108C28 98 37 83 42 63C48 39 60 17 83 26Z"
+        fill="#ea471f"
+        stroke="#a62419"
+        strokeWidth="2"
+      />
+      <path d="M69 38C60 46 57 58 53 70" stroke="#ffb177" strokeWidth="4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 function AssistantGuide() {
-  const [active, setActive] = useState(0)
-  function chooseStep(index: number) {
-    setActive(index)
-  }
-  const StepIcon = steps[active].icon
   return (
     <section className="assistantGuide" id="how-mcp-works" aria-labelledby="mcp-heading">
-      <div className="guideCopy" data-reveal>
-        <p className="landingKicker">
-          <Plug size={17} /> Order from your assistant
-        </p>
-        <h2 id="mcp-heading">
-          Same cart.
-          <br /> <em>Your chat.</em>
-        </h2>
-        <p>
-          MCP is the connection that lets a compatible assistant use Twiggy. Here’s what ordering
-          looks like from the other side.
-        </p>
-        <ol className="guideSteps">
-          {steps.map((step, index) => (
-            <li key={step.title}>
-              <button aria-pressed={active === index} onClick={() => chooseStep(index)}>
-                <step.icon size={20} />
-                <span>{step.title}</span>
-                <ArrowRight size={18} className="guideArrow" />
-              </button>
+      <div className="guideInner">
+        <div className="guideCopy" data-reveal>
+          <p className="landingKicker">
+            <Plug size={17} /> Order from your assistant
+          </p>
+          <h2 id="mcp-heading">
+            Your assistant.
+            <br />
+            <em>Same Twiggy cart.</em>
+          </h2>
+          <p>
+            MCP lets a compatible assistant search Twiggy and prepare an order in the chat you
+            already use.
+          </p>
+          <ol className="guideSteps">
+            <li>
+              <Plug size={20} />
+              <div>
+                <strong>Connect Twiggy</strong>
+                <p>
+                  Open MCP settings and add Twiggy’s link and your private token to your assistant.
+                </p>
+              </div>
             </li>
-          ))}
-        </ol>
-        <a href="#mcp" className="editorialLink">
-          Open MCP settings <ArrowUpRight size={17} />
-        </a>
-      </div>
-      <div className="guideStage" data-reveal>
-        <div className="demoWindow">
-          <div className="demoHeader">
+            <li>
+              <MessageCircle size={20} />
+              <div>
+                <strong>Ask for a meal</strong>
+                <p>Tell your assistant what you want. It checks Twiggy and shows the cart.</p>
+              </div>
+            </li>
+            <li>
+              <Check size={20} />
+              <div>
+                <strong>Approve when you’re ready</strong>
+                <p>Review the total and confirm in the same chat.</p>
+              </div>
+            </li>
+          </ol>
+          <a href="#mcp" className="landingButton">
+            Open MCP settings <ArrowUpRight size={19} />
+          </a>
+        </div>
+        <div
+          className="guideArt"
+          data-reveal
+          aria-label="A compatible assistant connects to Twiggy over MCP"
+          role="img"
+        >
+          <div className="guideOrbit" />
+          <img
+            src="/chilli-paneer-hero-small.webp"
+            width="600"
+            height="600"
+            alt=""
+            loading="lazy"
+          />
+          <div className="guideWire">
             <span>
-              <img src="/mark.svg" width="28" height="28" alt="" /> Twiggy connection
+              <MessageCircle size={19} /> Your assistant
             </span>
-            <small>Example</small>
+            <i />
+            <span>
+              <img src="/mark.svg" alt="" width="24" height="24" /> Twiggy
+            </span>
           </div>
-          <div
-            className="demoBody"
-            role="region"
-            aria-label={steps[active].title}
-            aria-live="polite"
-          >
-            <div className="demoStep" key={active}>
-              <p className="demoCaption">
-                <StepIcon size={17} />
-                {steps[active].title}
-              </p>
-              {active === 0 && (
-                <div className="connectDemo">
-                  <MessageCircle size={29} />
-                  <span className="connectLine" />
-                  <Plug size={22} />
-                  <span className="connectLine" />
-                  <img src="/mark.svg" alt="Twiggy" width="41" height="41" />
-                </div>
-              )}
-              {active === 1 && (
-                <div className="demoBubble">
-                  “Something spicy and vegetarian under ₹300, ready in 30 minutes. No peanuts.”
-                </div>
-              )}
-              {active === 2 && (
-                <div className="demoReceipt">
-                  <FoodPhoto tile={0} />
-                  <span>
-                    <strong>Mysore Masala Dosa</strong>
-                    <small>Estimated 19 min · Ready for your review</small>
-                  </span>
-                  <b>₹272</b>
-                </div>
-              )}
-              <p>{steps[active].copy}</p>
-            </div>
+          <div className="guideTag">
+            <Check size={16} /> Cart ready for review
           </div>
+          <Chilli className="guideChilli" />
         </div>
       </div>
     </section>
@@ -165,7 +170,6 @@ function AssistantGuide() {
 
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null)
-  const menu = useRef<HTMLElement>(null)
   const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? 'system')
   const modes = ['system', 'light', 'dark']
   const Theme = theme === 'system' ? Monitor : theme === 'light' ? Sun : Moon
@@ -184,26 +188,15 @@ export default function Landing() {
           if (!cancelled) cleanup = startLandingMotion(element)
         })
         .catch(() => {
-          /* Native scrolling and full content remain available. */
+          /* Native scrolling and story content remain available. */
         })
     }
     const hero = element.querySelector<HTMLImageElement>('.heroFood')
     if (hero) void hero.decode().then(startMotion, startMotion)
-    const menuSection = menu.current
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && menuSection) {
-          menuSection.dataset.photos = 'visible'
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '120px' },
-    )
-    if (menuSection) observer.observe(menuSection)
+    else startMotion()
     return () => {
       cancelled = true
       cleanup?.()
-      observer.disconnect()
     }
   }, [])
 
@@ -218,8 +211,8 @@ export default function Landing() {
             </span>
           </a>
           <div className="landingNavLinks">
-            <a href="#menu">Explore food</a>
-            <a href="#how-mcp-works">How MCP works</a>
+            <a href="#menu">How Genie works</a>
+            <a href="#how-mcp-works">Connect an assistant</a>
           </div>
           <div className="landingNavActions">
             <button
@@ -241,120 +234,158 @@ export default function Landing() {
       </header>
       <main className="landingMain">
         <section className="landingHero" aria-labelledby="landing-title">
-          <div className="heroCopy">
-            <p className="landingKicker">
-              <Sparkles size={17} /> AI food ordering
-            </p>
-            <h1 id="landing-title">
-              Talk spicy.
-              <br />
-              <em>Eat happy.</em>
-            </h1>
-            <p className="heroDescription">
-              Tell Genie what you crave, what you avoid and what you want to spend. Find your next
-              meal in a chat.
-            </p>
-            <div className="heroLinks">
-              <a className="landingButton" href="#chat">
-                Chat with Genie <ArrowUpRight size={21} />
-              </a>
-              <a className="heroLearn" href="#how-mcp-works">
-                How MCP works <ArrowDown size={17} />
-              </a>
+          <div className="heroInner">
+            <div className="heroCopy">
+              <p className="landingKicker">
+                <Sparkles size={17} /> AI food ordering
+              </p>
+              <h1 id="landing-title">
+                Hungry?
+                <br />
+                <em>Just ask.</em>
+              </h1>
+              <p className="heroDescription">
+                Tell Genie what you’re craving. It finds dishes that fit your budget, taste and
+                dietary needs. You review the cart and decide when to order.
+              </p>
+              <div className="heroLinks">
+                <a className="landingButton" href="#chat">
+                  Chat with Genie <ArrowUpRight size={20} />
+                </a>
+                <a className="heroLearn" href="#menu">
+                  See how it works <ArrowDown size={17} />
+                </a>
+              </div>
+              <p className="heroNote">Explore as a guest · Simulated orders only</p>
             </div>
-            <p className="heroNote">Browse as a guest · Simulated orders only</p>
-          </div>
-          <div className="heroVisual">
-            <div className="plateOrbit" aria-hidden="true" />
-            <div className="heroMeal" data-hero-meal>
+            <div className="heroVisual" aria-hidden="true">
+              <div className="heroSun" />
+              <div className="heroPlate" data-hero-plate>
+                <img
+                  className="heroFood"
+                  src="/noodle-plate.webp"
+                  srcSet="/noodle-plate-small.webp 560w, /noodle-plate.webp 860w"
+                  sizes="(max-width: 740px) 86vw, 51vw"
+                  width="860"
+                  height="860"
+                  alt=""
+                  fetchPriority="high"
+                />
+              </div>
+              <div className="noodleLift" data-noodle-lift>
+                <img src="/noodle-lift.webp" width="500" height="750" alt="" />
+              </div>
               <img
-                className="heroFood"
-                src="/chilli-paneer-hero.webp"
-                srcSet="/chilli-paneer-hero-small.webp 600w, /chilli-paneer-hero.webp 960w"
-                sizes="(max-width: 730px) 490px, (max-width: 1000px) 50vw, 680px"
-                width="960"
-                height="960"
-                alt="Chilli paneer with fresh lime, cilantro and red peppers"
-                fetchPriority="high"
+                className="heroLime"
+                data-herb
+                src="/genie-lime.webp"
+                width="240"
+                height="240"
+                alt=""
               />
+              <Chilli className="heroChilli" />
+              <div className="heroPrompt">
+                <MessageCircle size={18} /> “Spicy, veg, under ₹300”
+              </div>
+              <div className="heroFilters">
+                <span>
+                  <Leaf size={16} /> Vegetarian
+                </span>
+                <span>
+                  <Wallet size={16} /> Under ₹300
+                </span>
+                <span>
+                  <Clock3 size={16} /> Within 30 min
+                </span>
+              </div>
             </div>
-            <div className="heroPrompt">
-              <MessageCircle size={18} />
-              “Spicy, veg, under ₹300”
-            </div>
-            <div className="heroFilters">
-              <span>
-                <Leaf size={16} /> Veg
-              </span>
-              <span>
-                <Wallet size={16} /> Under ₹300
-              </span>
-              <span>
-                <Clock3 size={16} /> 30 min
-              </span>
-            </div>
-            <svg
-              className="spiceMark"
-              aria-hidden="true"
-              viewBox="0 0 64 64"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            >
-              <path d="M31 3v58M3 32h58M10 10l44 44m0-44L10 54" />
-            </svg>
           </div>
         </section>
         <FlavorStrip />
-        <section id="menu" className="landingMenu" aria-labelledby="menu-heading" ref={menu}>
-          <div className="menuHeading" data-reveal>
-            <div>
-              <p className="landingKicker">
-                <Flame size={17} /> Find your flavour
-              </p>
-              <h2 id="menu-heading">What sounds good?</h2>
+        <section id="menu" className="orderStory" aria-labelledby="story-heading">
+          <div className="storyIntro" data-reveal>
+            <p className="landingKicker">
+              <Flame size={17} /> Order with Genie
+            </p>
+            <h2 id="story-heading">From craving to cart.</h2>
+          </div>
+          <div className="storyLayout">
+            <div className="storyChapters">
+              {prompts.map(({ label, title, copy, quote, icon: Icon }, index) => (
+                <article className="storyChapter" data-story-step={index} key={title}>
+                  <div>
+                    <p className="landingKicker">
+                      <Icon size={18} />
+                      {label}
+                    </p>
+                    <h3>{title}</h3>
+                    <p>{copy}</p>
+                    <p className="storyQuote">
+                      <Icon size={18} />
+                      {quote}
+                    </p>
+                    {index === prompts.length - 1 && (
+                      <a
+                        className="editorialLink"
+                        href="#chat"
+                        onClick={() => sessionStorage.setItem('twiggy-prompt', prompts[0].quote)}
+                      >
+                        Try this request <ArrowUpRight size={17} />
+                      </a>
+                    )}
+                  </div>
+                </article>
+              ))}
             </div>
-            <p>Start with a craving. Genie checks your city, diet and budget against the menu.</p>
+            <div className="storyScene" aria-hidden="true" data-scene>
+              <div className="sceneOrbit" />
+              <div className="scenePlate scenePlateNoodles">
+                <img
+                  src="/noodle-plate-small.webp"
+                  alt=""
+                  width="560"
+                  height="560"
+                  loading="lazy"
+                />
+              </div>
+              <div className="scenePlate scenePlateDosa">
+                <img src="/masala-dosa.webp" alt="" width="680" height="680" loading="lazy" />
+              </div>
+              <Chilli className="sceneChilli" />
+              <img
+                src="/genie-lime.webp"
+                className="sceneLime"
+                width="240"
+                height="240"
+                alt=""
+                loading="lazy"
+              />
+              <span className="sceneTag sceneTagPrompt">
+                <MessageCircle size={18} /> Your craving
+              </span>
+              <span className="sceneTag sceneTagMatch">
+                <Leaf size={18} /> Match found · ₹272 · about 19 min
+              </span>
+              <span className="sceneTag sceneTagReview">
+                <ShieldCheck size={18} /> Preview ready · approve to order
+              </span>
+            </div>
           </div>
-          <div className="landingFoodGrid">
-            {dishes.map((dish) => (
-              <a
-                data-reveal
-                key={dish.name}
-                className="landingFood"
-                href="#chat"
-                onClick={() => sessionStorage.setItem('twiggy-prompt', dish.prompt)}
-              >
-                <FoodPhoto tile={dish.tile} />
-                <span className="foodArrow">
-                  <ArrowUpRight size={19} />
-                </span>
-                <span className="foodLabel">
-                  <small>{dish.caption}</small>
-                  <strong>{dish.name}</strong>
-                </span>
-              </a>
-            ))}
-          </div>
-          <p className="foodDisclaimer">Food photos are illustrative.</p>
+          <p className="storyFinePrint">
+            Example order in Bengaluru. Food images illustrate the ordering flow.
+          </p>
         </section>
         <AssistantGuide />
         <section className="landingEnd" data-reveal>
-          <div>
-            <p className="landingKicker">
-              <Check size={18} /> You approve every order
-            </p>
-            <h2>Ready for a bite?</h2>
-          </div>
+          <h2>What are you craving?</h2>
           <a className="landingButton" href="#chat">
-            Chat with Genie <ArrowUpRight size={21} />
+            Chat with Genie <ArrowUpRight size={20} />
           </a>
         </section>
       </main>
       <footer className="landingFooter">
         <a className="brand" href="#">
-          <img src="/mark.svg" width="32" height="32" alt="" />{' '}
+          <img src="/mark.svg" width="32" height="32" alt="" />
           <span>
             Twiggy <em>Genie</em>
           </span>
