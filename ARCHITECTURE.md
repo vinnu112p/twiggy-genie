@@ -35,6 +35,27 @@ flowchart LR
 
 Vercel serves the static landing and chat UI. The landing loads scroll animation code separately and respects reduced motion. Render serves the API, model and MCP traffic. PostgreSQL persists users, carts, approvals, orders, sessions and integration state. Local development and automated tests can use PGlite with the organiser's dataset.
 
+## Data model
+
+| Entity | Key and relationships |
+| --- | --- |
+| `restaurants`, `dishes` | Original catalogue IDs. Each dish references one restaurant and stores price, prep time, diet and allergen labels. |
+| `users` | UUID, profile and optional account credentials. The profile stores address, city, diet, allergens and budget. |
+| `sessions`, `conversations` | Each session belongs to a user and expires. A conversation stores one session’s intent, shortlist and approval state. |
+| `carts` | One cart per user. The cart records dish quantities and a version used to invalidate old previews. |
+| `previews`, `orders` | Both belong to a user. A preview records expiry, cart version and a snapshot. An order references a unique preview and keeps its own snapshot plus placement and cancellation state. |
+| `mcp_connections`, `welcome_emails` | Connections store per-user credential digests, expiry and last use. The optional mail queue tracks attempts and status by user. |
+
+The [base schema](server/db/schema.sql) and [account migration](server/db/migrations/001_accounts.sql) define the constraints.
+
+## Trade-offs
+
+- **Shared commerce logic.** Genie and remote clients use the same typed tool implementations. The model interprets requests and the server validates eligibility and checkout. This keeps model errors away from order policy.
+- **Static frontend and separate API.** Vercel serves the landing page quickly while Render handles streaming, MCP and database access. Free backend hosting can introduce a cold start after inactivity, and a client can time out while the service wakes.
+- **Simulated fulfilment.** A fixed timeline derives status from placement time, so progress survives restarts. The browser polls active orders every ten seconds, which sets the maximum normal display delay.
+- **Catalogue-based ETA.** Distance and prep time give reproducible estimates. Without coordinates, the city centroid gives an approximation. Photos are representative illustrations.
+- **Manual assistant credentials.** Per-user bearer tokens expire and can be revoked independently. Native sign-in for clients such as ChatGPT web requires an OAuth integration.
+
 ## Verification
 
 [README](README.md) documents evaluator token setup, the eight tools and reported benchmark results. [Release checklist](CHECKLIST.md) tracks mandatory acceptance, deployment checks and remaining work. To rehearse, run a guest search, reorder through a compatible MCP client, and show that an expired preview or another user's token cannot place the order.
