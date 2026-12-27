@@ -121,15 +121,33 @@ function AssistantGuide() {
             </p>
             <div className="assistantNodes" aria-label="Example assistant apps">
               <span>
-                <MessageCircle size={17} />
+                <img
+                  src="/assistant-logos/chatgpt.svg"
+                  width="20"
+                  height="20"
+                  alt=""
+                  loading="lazy"
+                />
                 ChatGPT
               </span>
               <span>
-                <Sparkles size={17} />
+                <img
+                  src="/assistant-logos/claude.svg"
+                  width="20"
+                  height="20"
+                  alt=""
+                  loading="lazy"
+                />
                 Claude
               </span>
               <span>
-                <ArrowUpRight size={17} />
+                <img
+                  src="/assistant-logos/antigravity.svg"
+                  width="20"
+                  height="20"
+                  alt=""
+                  loading="lazy"
+                />
                 Antigravity
               </span>
             </div>

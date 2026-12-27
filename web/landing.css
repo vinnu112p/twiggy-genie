@@ -545,8 +545,11 @@
   font-weight: 750;
   font-size: clamp(12px, 1.1vw, 16px);
 }
-.assistantNodes span svg {
-  color: var(--red);
+.assistantNodes img {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  object-fit: contain;
 }
 .twiggyNode {
   display: flex;
@@ -912,8 +915,9 @@
   .assistantNodes span {
     padding-inline: 6px;
   }
-  .assistantNodes span svg {
-    width: 13px;
+  .assistantNodes img {
+    width: 15px;
+    height: 15px;
   }
   .landingEnd {
     gap: 12px;
