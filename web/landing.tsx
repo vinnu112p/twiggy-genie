@@ -10,7 +10,6 @@ import {
   MessageCircle,
   Plug,
   ShieldCheck,
-  Sparkles,
   Wallet,
 } from 'lucide-react'
 import './landing.css'
@@ -66,29 +65,45 @@ function FlavorStrip() {
   )
 }
 
-function Chilli({ className }: { className?: string }) {
+const ingredientPhotos = {
+  chilli: '/ingredients/chilli.webp',
+  cardamom: '/ingredients/cardamom.webp',
+  coriander: '/ingredients/coriander.webp',
+  scallion: '/ingredients/scallion.webp',
+  pistachio: '/ingredients/pistachio.webp',
+  chilliSlice: '/ingredients/chilli-slice.webp',
+  lime: '/genie-lime.webp',
+} as const
+
+function IngredientPhoto({
+  ingredient,
+  className,
+}: {
+  ingredient: keyof typeof ingredientPhotos
+  className: string
+}) {
   return (
-    <svg aria-hidden="true" className={className} viewBox="0 0 100 115" fill="none">
-      <path d="M75 25C71 13 75 7 83 3" stroke="#386043" strokeWidth="6" strokeLinecap="round" />
-      <path
-        d="M83 26C92 40 83 66 61 88C49 100 27 110 7 108C28 98 37 83 42 63C48 39 60 17 83 26Z"
-        fill="#ea471f"
-        stroke="#a62419"
-        strokeWidth="2"
-      />
-      <path d="M69 38C60 46 57 58 53 70" stroke="#ffb177" strokeWidth="4" strokeLinecap="round" />
-    </svg>
+    <img
+      className={className}
+      src={ingredientPhotos[ingredient]}
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
   )
 }
 
-// Tiles reuse the existing 4-by-4 sheet of illustrative dish photos.
 const cravingDishes = [
-  { name: 'Chilli paneer', tile: 1 },
-  { name: 'Veg biryani', tile: 3 },
-  { name: 'Veg manchurian', tile: 11 },
-  { name: 'Hakka noodles', tile: 4 },
-  { name: 'Masala dosa', tile: 0 },
-  { name: 'Gulab jamun', tile: 5 },
+  {
+    name: 'Chilli paneer',
+    photo: '/chilli-paneer-hero-small.webp',
+    garnish: ['chilli', 'coriander'],
+  },
+  { name: 'Veg biryani', tile: 3, garnish: ['cardamom', 'coriander'] },
+  { name: 'Veg manchurian', tile: 11, garnish: ['scallion', 'chilli'] },
+  { name: 'Hakka noodles', photo: '/noodle-plate-small.webp', garnish: ['chilli', 'scallion'] },
+  { name: 'Masala dosa', photo: '/masala-dosa.webp', garnish: ['coriander', 'chilli'] },
+  { name: 'Gulab jamun', tile: 5, garnish: ['pistachio', 'cardamom'] },
 ] as const
 const cravingPhotos = '/dishes.webp'
 
@@ -96,7 +111,7 @@ function CravingPlates() {
   const stage = useRef<HTMLDivElement>(null)
   const [nearby, setNearby] = useState(false)
   const [ready, setReady] = useState(false)
-  const [active, setActive] = useState(0)
+  const [{ current, previous }, setDish] = useState({ current: 0, previous: -1 })
 
   useEffect(() => {
     const element = stage.current
@@ -110,15 +125,22 @@ function CravingPlates() {
 
   useEffect(() => {
     if (!nearby || ready) return
-    const sheet = new Image()
-    sheet.src = cravingPhotos
+    const photos = [
+      cravingPhotos,
+      ...cravingDishes.flatMap((dish) => ('photo' in dish ? [dish.photo] : [])),
+    ]
+    const decoded = photos.map((source) => {
+      const photo = new Image()
+      photo.src = source
+      return photo.decode()
+    })
     let cancelled = false
-    void sheet.decode().then(
+    void Promise.all(decoded).then(
       () => {
         if (!cancelled) setReady(true)
       },
       () => {
-        // Keep the still paneer plate if the sheet is unavailable.
+        // Keep the first plate if a photo fails to load.
       },
     )
     return () => {
@@ -132,10 +154,13 @@ function CravingPlates() {
     let timer: number | undefined
     function sync() {
       window.clearInterval(timer)
-      if (motion.matches) setActive(0)
+      if (motion.matches) setDish({ current: 0, previous: -1 })
       else if (!document.hidden)
         timer = window.setInterval(() => {
-          setActive((index) => (index + 1) % cravingDishes.length)
+          setDish(({ current }) => ({
+            current: (current + 1) % cravingDishes.length,
+            previous: current,
+          }))
         }, 1000)
     }
     sync()
@@ -149,74 +174,55 @@ function CravingPlates() {
   }, [nearby, ready])
 
   return (
-    <div className="cravingStage" ref={stage} aria-hidden="true" data-nearby={nearby}>
-      <div className="cravingGlow" />
-      <svg className="cravingOrbits" viewBox="0 0 640 580" fill="none">
-        <ellipse cx="320" cy="285" rx="266" ry="239" transform="rotate(-18 320 285)" />
-        <ellipse cx="320" cy="285" rx="287" ry="210" transform="rotate(22 320 285)" />
-      </svg>
-      {ready ? (
-        cravingDishes.map(({ name, tile }, index) => (
-          <figure className="cravingSlide" key={name} data-active={active === index}>
+    <div className="cravingStage" ref={stage} aria-hidden="true">
+      {(ready ? cravingDishes : cravingDishes.slice(0, 1)).map((dish, index) => (
+        <figure
+          className="cravingSlide"
+          key={dish.name}
+          data-active={current === index}
+          data-entering={previous !== -1 && current === index}
+          data-exiting={previous === index}
+        >
+          {'photo' in dish ? (
+            <img
+              className="cravingPlate"
+              src={dish.photo}
+              alt=""
+              width="600"
+              height="600"
+              loading="lazy"
+            />
+          ) : (
             <svg className="cravingPlate" viewBox="0 0 500 500">
               <defs>
-                <clipPath id={`craving-dish-${tile}`}>
-                  <circle cx="250" cy="250" r="212" />
+                <clipPath id={'craving-dish-' + dish.tile}>
+                  <circle cx="250" cy="250" r="218" />
                 </clipPath>
-                <radialGradient id={`craving-rim-${tile}`} cx="37%" cy="28%" r="72%">
-                  <stop stopColor="#735243" />
-                  <stop offset="0.82" stopColor="#483327" />
-                  <stop offset="1" stopColor="#292018" />
-                </radialGradient>
               </defs>
-              <circle cx="250" cy="250" r="242" fill={`url(#craving-rim-${tile})`} />
-              <circle
-                cx="250"
-                cy="250"
-                r="236"
-                fill="none"
-                stroke="#d2ad8d"
-                strokeOpacity="0.6"
-                strokeWidth="2"
-              />
-              <circle
-                cx="250"
-                cy="250"
-                r="223"
-                fill="none"
-                stroke="#1e1b16"
-                strokeOpacity="0.7"
-                strokeWidth="3"
-              />
+              <circle cx="250" cy="250" r="242" fill="#dcc8ad" />
+              <circle cx="250" cy="250" r="238" fill="#fff4df" />
               <image
                 href={cravingPhotos}
-                x={38 - (tile % 4) * 424}
-                y={38 - Math.floor(tile / 4) * 424}
-                width="1696"
-                height="1696"
-                clipPath={`url(#craving-dish-${tile})`}
+                x={32 - (dish.tile % 4) * 436}
+                y={32 - Math.floor(dish.tile / 4) * 436}
+                width="1744"
+                height="1744"
+                clipPath={'url(#craving-dish-' + dish.tile + ')'}
               />
-              <circle cx="250" cy="250" r="212" fill="none" stroke="#31231a" strokeWidth="4" />
+              <circle cx="250" cy="250" r="218" fill="none" stroke="#cfb89a" strokeWidth="2" />
             </svg>
-            <figcaption>{name}</figcaption>
-          </figure>
-        ))
-      ) : (
-        <figure className="cravingSlide" data-active="true">
-          <img
-            className="cravingPlate"
-            src="/chilli-paneer-hero-small.webp"
-            alt=""
-            width="600"
-            height="600"
-            loading="lazy"
+          )}
+          <IngredientPhoto
+            ingredient={dish.garnish[0]}
+            className="cravingGarnish cravingGarnishLead"
           />
-          <figcaption>{cravingDishes[0].name}</figcaption>
+          <IngredientPhoto
+            ingredient={dish.garnish[1]}
+            className="cravingGarnish cravingGarnishTrail"
+          />
+          <figcaption>{dish.name}</figcaption>
         </figure>
-      )}
-      <Chilli className="cravingChilli" />
-      <Sparkles className="cravingSparkles" strokeWidth={1.5} />
-      <Leaf className="cravingLeaf" strokeWidth={1.5} />
+      ))}
     </div>
   )
 }
@@ -226,9 +232,6 @@ function AssistantGuide() {
     <section className="assistantGuide" id="how-mcp-works" aria-labelledby="mcp-heading">
       <div className="guideInner">
         <div className="guideCopy">
-          <p className="landingKicker">
-            <Plug size={17} /> Order from your assistant
-          </p>
           <h2 id="mcp-heading">
             Your assistant.
             <br />
@@ -387,9 +390,6 @@ export default function Landing() {
         <section className="landingHero" aria-labelledby="landing-title">
           <div className="heroInner">
             <div className="heroCopy">
-              <p className="landingKicker">
-                <Sparkles size={17} /> AI food ordering
-              </p>
               <h1 id="landing-title">
                 Hungry?
                 <br />
@@ -447,7 +447,8 @@ export default function Landing() {
                 height="240"
                 alt=""
               />
-              <Chilli className="heroChilli" />
+              <IngredientPhoto ingredient="chilli" className="heroChilli" />
+              <IngredientPhoto ingredient="scallion" className="heroScallion" />
               <div className="heroPrompt">
                 <MessageCircle size={18} /> “Spicy, veg, under ₹300”
               </div>
@@ -468,9 +469,6 @@ export default function Landing() {
         <FlavorStrip />
         <section id="menu" className="orderStory" aria-labelledby="story-heading">
           <div className="storyIntro" data-reveal>
-            <p className="landingKicker">
-              <Flame size={17} /> Order with Genie
-            </p>
             <h2 id="story-heading">From craving to cart.</h2>
           </div>
           <div className="storyLayout">
@@ -511,7 +509,7 @@ export default function Landing() {
               <div className="scenePlate scenePlateDosa">
                 <img src="/masala-dosa.webp" alt="" width="680" height="680" loading="lazy" />
               </div>
-              <Chilli className="sceneChilli" />
+              <IngredientPhoto ingredient="coriander" className="sceneCoriander" />
               <img
                 src="/genie-lime.webp"
                 className="sceneLime"
@@ -543,13 +541,19 @@ export default function Landing() {
         <AssistantGuide />
         <section className="landingEnd" aria-labelledby="craving-heading">
           <div className="cravingCopy" data-reveal>
-            <h2 id="craving-heading">
-              Good food. <em>One chat away.</em>
+            <h2 id="craving-heading" aria-label="What are you craving?">
+              What are you{' '}
+              <em>
+                crav
+                <span className="cravingLetter">
+                  i
+                  <IngredientPhoto ingredient="chilliSlice" className="cravingLetterDot" />
+                </span>
+                ng?
+              </em>
             </h2>
             <p>Tell Genie what sounds good, what fits your budget, and what to leave out.</p>
-            <p className="cravingPrompt">
-              <MessageCircle size={18} aria-hidden="true" /> “Something spicy under ₹300”
-            </p>
+            <p className="cravingPrompt">“Something spicy under ₹300”</p>
             <a className="landingButton" href="#chat">
               Chat with Genie <ArrowUpRight size={20} />
             </a>

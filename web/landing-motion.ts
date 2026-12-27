@@ -73,6 +73,8 @@ export function startLandingMotion(root: HTMLElement) {
       .to('[data-noodle-lift]', { yPercent: -10, xPercent: 17, rotation: 4, duration: 0.43 }, 0.57)
       .to('[data-noodle-lift]', { opacity: 0, duration: 0.25 }, 0.75)
       .to('.heroLime', { xPercent: -46, yPercent: 36, rotation: -25, duration: 1 }, 0)
+      .to('.heroChilli', { xPercent: -25, yPercent: -38, rotation: -31, duration: 1 }, 0)
+      .to('.heroScallion', { xPercent: 34, yPercent: -70, rotation: -12, duration: 1 }, 0)
 
     // Keep the visual beside the readable chapters and choreograph both dish cutouts.
     const story = gsap.timeline({
@@ -91,7 +93,7 @@ export function startLandingMotion(root: HTMLElement) {
         0,
       )
       .to('.sceneLime', { xPercent: -112, yPercent: 39, rotation: -49, duration: 0.6 }, 0.08)
-      .to('.sceneChilli', { xPercent: 48, yPercent: -45, rotation: 22, duration: 0.65 }, 0)
+      .to('.sceneCoriander', { xPercent: -28, yPercent: -40, rotation: -18, duration: 0.85 }, 0)
       .to('.sceneTagPrompt', { opacity: 0, y: -20, duration: 0.13 }, 0.24)
       .to('.sceneTagMatch', { opacity: 1, y: 0, duration: 0.16 }, 0.32)
       .to(
@@ -108,7 +110,17 @@ export function startLandingMotion(root: HTMLElement) {
       .to('.sceneTagMatch', { opacity: 0, y: -14, duration: 0.14 }, 0.65)
       .to('.scenePlateDosa', { yPercent: -5, rotation: -8, scale: 0.94, duration: 0.2 }, 0.76)
       .to('.sceneTagReview', { opacity: 1, y: 0, duration: 0.21 }, 0.75)
-      .to('.sceneOrbit', { rotation: 55, ease: 'none', duration: 1 }, 0)
+
+    gsap.fromTo(
+      '.cravingStage',
+      { '--garnish-x': '34px', '--garnish-y': '76px' },
+      {
+        '--garnish-x': '0px',
+        '--garnish-y': '0px',
+        ease: 'none',
+        scrollTrigger: { trigger: '.landingEnd', start: 'top bottom', end: 'center center', scrub: 0.75 },
+      },
+    )
 
     gsap.fromTo(
       '.mcpPaths path',

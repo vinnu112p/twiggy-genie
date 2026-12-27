@@ -4,7 +4,6 @@
   --landing-muted: light-dark(#52584a, #d5ccbd);
   --landing-accent: light-dark(#ab3b1e, #ffa580);
   --landing-border: light-dark(#dcd4c5, #48473c);
-  --landing-sun: light-dark(#f8ce90, #683e28);
   --landing-green: light-dark(#e8edcc, #222e20);
   --landing-green-ink: light-dark(#263821, #f2f4dd);
   --landing-width: min(1280px, calc(100% - clamp(32px, 12vw, 156px)));
@@ -84,17 +83,6 @@
   position: relative;
   z-index: 1;
 }
-.landingKicker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.4;
-  font-weight: 790;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--landing-accent);
-}
 .heroCopy h1 {
   font-size: clamp(76px, 9.25vw, 150px);
   line-height: 0.84;
@@ -171,17 +159,8 @@
   position: absolute;
   inset: 7% 6% 2% 8%;
   border-radius: 50%;
-  background: radial-gradient(circle at 30% 25%, var(--landing-sun), light-dark(#f5bc84, #623320));
+  background: light-dark(#f4e5d3, #2a2820);
   z-index: -1;
-}
-.heroSun::after {
-  content: '';
-  position: absolute;
-  inset: -6%;
-  border: 1px dashed var(--landing-accent);
-  opacity: 0.35;
-  border-radius: 50%;
-  transform: rotate(-12deg) scaleX(0.98);
 }
 .heroPlate {
   position: absolute;
@@ -225,15 +204,17 @@
 }
 .heroChilli {
   position: absolute;
-  width: 14%;
-  left: 0;
-  top: 46%;
-  transform: rotate(12deg);
-  transition: transform 0.45s;
-  filter: drop-shadow(2px 7px 3px #4c2c1640);
+  width: 21%;
+  left: -3%;
+  top: 39%;
+  transform: rotate(-16deg);
 }
-.heroVisual:hover .heroChilli {
-  transform: rotate(-10deg) translateY(-5px);
+.heroScallion {
+  position: absolute;
+  width: 12%;
+  left: 12%;
+  bottom: 8%;
+  transform: rotate(14deg);
 }
 .heroPrompt,
 .heroFilters {
@@ -363,7 +344,7 @@
   letter-spacing: -0.059em;
   text-wrap: balance;
 }
-.storyChapter p:not(.landingKicker) {
+.storyChapter p {
   color: var(--landing-muted);
   max-width: 43ch;
   font-size: clamp(16px, 1.45vw, 20px);
@@ -397,9 +378,7 @@
   position: absolute;
   inset: 5% 5%;
   border-radius: 50%;
-  background:
-    repeating-radial-gradient(circle, transparent 0 59px, var(--landing-border) 60px 61px),
-    var(--landing-green);
+  background: light-dark(#eee7d7, #242820);
 }
 .scenePlate {
   position: absolute;
@@ -409,7 +388,7 @@
 .scenePlateDosa {
   opacity: 0;
 }
-.sceneChilli {
+.sceneCoriander {
   position: absolute;
   width: 17%;
   top: 16%;
@@ -478,16 +457,13 @@
   position: sticky;
   top: clamp(36px, 14vh, 136px);
 }
-.guideCopy .landingKicker {
-  color: light-dark(#475d2c, #dbe995);
-}
 .guideCopy h2 {
   font-size: clamp(43px, 6vw, 88px);
 }
 .guideCopy h2 em {
   color: light-dark(#566932, #dbe995);
 }
-.guideCopy > p:not(.landingKicker) {
+.guideCopy > p {
   margin: 18px 0;
   max-width: 41ch;
   font-size: 18px;
@@ -627,7 +603,8 @@
   filter: none;
 }
 .heroLime,
-.heroChilli {
+.heroChilli,
+.heroScallion {
   z-index: 2;
 }
 .landingEnd,
@@ -645,36 +622,48 @@
 }
 .landingEnd h2 {
   margin: 0;
-  font-size: clamp(44px, 5.6vw, 86px);
+  font-size: clamp(44px, 6vw, 92px);
 }
+
 .landingEnd h2 em {
   display: block;
+  width: max-content;
   color: var(--landing-accent);
-  font-size: 0.88em;
+  font-style: normal;
 }
+
+.cravingLetter {
+  position: relative;
+  display: inline-block;
+}
+
+.cravingLetterDot {
+  position: absolute;
+  z-index: 1;
+  left: 49%;
+  top: 0.018em;
+  width: 0.19em;
+  height: 0.19em;
+  object-fit: contain;
+  transform: translateX(-50%) rotate(-14deg);
+}
+
 .cravingCopy > p {
   max-width: 34ch;
-  margin: 18px 0 0;
+  margin: 16px 0 0;
   color: var(--landing-muted);
-  font-size: clamp(16px, 1.6vw, 21px);
+  font-size: clamp(16px, 1.5vw, 20px);
   line-height: 1.5;
 }
+
 .cravingCopy .cravingPrompt {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  max-width: fit-content;
-  background: var(--landing-green);
-  color: var(--landing-green-ink);
-  font-size: clamp(13px, 1.2vw, 16px);
-  font-weight: 700;
-  padding: 9px 13px;
-  border-radius: 14px;
-  margin-block: 19px;
+  margin-block: 16px 20px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--landing-border);
+  font-size: clamp(14px, 1.2vw, 16px);
+  font-weight: 650;
 }
-.cravingPrompt svg {
-  flex: none;
-}
+
 .cravingStage {
   position: relative;
   isolation: isolate;
@@ -682,28 +671,7 @@
   width: min(100%, 650px);
   aspect-ratio: 1.1;
 }
-.cravingGlow,
-.cravingOrbits {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.cravingGlow {
-  inset: 6% 4% 9%;
-  border-radius: 50%;
-  background:
-    radial-gradient(ellipse at 29% 28%, var(--landing-sun), transparent 64%),
-    radial-gradient(ellipse at 75% 68%, var(--landing-green), transparent 69%);
-  transform: rotate(-14deg);
-}
-.cravingOrbits {
-  width: 100%;
-  height: 100%;
-  stroke: var(--landing-accent);
-  stroke-dasharray: 2 8;
-  stroke-linecap: round;
-  opacity: 0.47;
-}
+
 .cravingSlide {
   position: absolute;
   inset: 0;
@@ -713,76 +681,91 @@
   margin: 0;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(3%) rotate(-5deg) scale(0.94);
-  transition:
-    opacity 0.34s ease,
-    transform 0.48s cubic-bezier(0.2, 0.75, 0.25, 1),
-    visibility 0s linear 0.48s;
 }
+
 .cravingSlide[data-active='true'] {
-  z-index: 1;
+  z-index: 2;
   opacity: 1;
   visibility: visible;
-  transform: none;
-  transition-delay: 0s;
 }
+
+.cravingSlide[data-entering='true'] {
+  animation: cravingArrive 720ms cubic-bezier(0.22, 0.67, 0.31, 1) both;
+}
+
+.cravingSlide[data-exiting='true'] {
+  z-index: 1;
+  visibility: visible;
+  animation: cravingLeave 740ms ease-in-out both;
+}
+
+@keyframes cravingArrive {
+  0%, 13% {
+    opacity: 0;
+    transform: translate(8%, 3%) rotate(8deg) scale(0.94);
+  }
+  76% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0) rotate(0) scale(1);
+  }
+}
+
+@keyframes cravingLeave {
+  0% {
+    opacity: 1;
+    transform: translate(0) rotate(0) scale(1);
+  }
+  24% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-9%, -2%) rotate(-8deg) scale(0.94);
+  }
+}
+
 .cravingPlate {
   display: block;
   width: 83%;
   height: auto;
   aspect-ratio: 1;
-  filter: drop-shadow(0 15px 18px #281a1440);
+  object-fit: contain;
+  filter: drop-shadow(0 14px 16px #24190e38);
 }
+
 .cravingSlide figcaption {
   position: absolute;
   bottom: 0;
-  padding: 8px 15px;
-  border: 1px solid var(--landing-border);
-  border-radius: 999px;
-  color: var(--landing-ink);
-  background: var(--landing-paper);
-  font-size: clamp(13px, 1.4vw, 17px);
-  font-weight: 760;
-  box-shadow: 0 5px 16px #291a1514;
+  color: var(--landing-muted);
+  font-size: clamp(14px, 1.3vw, 17px);
+  font-weight: 650;
 }
-.cravingStage :is(.cravingChilli, .cravingSparkles, .cravingLeaf) {
+
+.cravingGarnish {
   position: absolute;
-  z-index: 2;
+  height: auto;
+  width: 20%;
   pointer-events: none;
 }
-.cravingChilli {
-  width: 16%;
+
+.cravingGarnishLead {
+  top: 14%;
   right: 0;
-  top: 12%;
-  rotate: 14deg;
-  filter: drop-shadow(0 5px 7px #6e250731);
+  rotate: 10deg;
+  translate: var(--garnish-x, 0px) var(--garnish-y, 0px);
 }
-.cravingSparkles {
-  width: 8%;
-  height: auto;
-  top: 13%;
-  left: 6%;
-  color: var(--landing-accent);
+
+.cravingGarnishTrail {
+  bottom: 13%;
+  left: 1%;
+  width: 17%;
+  rotate: -18deg;
+  translate: calc(-1 * var(--garnish-x, 0px)) calc(0.6 * var(--garnish-y, 0px));
 }
-.cravingLeaf {
-  width: 9%;
-  height: auto;
-  bottom: 15%;
-  left: 3%;
-  rotate: -19deg;
-  color: light-dark(#477044, #afce89);
-}
-.cravingStage[data-nearby='true'] :is(.cravingChilli, .cravingSparkles, .cravingLeaf) {
-  animation: cravingFloat 4.8s ease-in-out infinite alternate;
-}
-.cravingStage[data-nearby='true'] .cravingLeaf {
-  animation-delay: -1.6s;
-}
-@keyframes cravingFloat {
-  to {
-    transform: translateY(-11%) rotate(8deg);
-  }
-}
+
 .landingFooter {
   display: flex;
   justify-content: space-between;
@@ -1015,7 +998,7 @@
     inset: 0 auto auto 50%;
     translate: -50% 0;
   }
-  .sceneChilli {
+  .sceneCoriander {
     right: 7%;
     width: 13%;
   }
@@ -1062,11 +1045,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cravingSlide {
-    transition: none;
-  }
-  .cravingStage[data-nearby='true'] :is(.cravingChilli, .cravingSparkles, .cravingLeaf) {
+  .cravingSlide:is([data-entering='true'], [data-exiting='true']) {
     animation: none;
+  }
+  .cravingSlide[data-exiting='true'] {
+    visibility: hidden;
   }
   .flavorTrack {
     animation: none;
@@ -1085,7 +1068,6 @@
     gap: 8px;
   }
   .heroVisual:hover .noodleLift img,
-  .heroVisual:hover .heroChilli,
   .mcpPanel:hover > img {
     transform: none;
   }
