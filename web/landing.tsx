@@ -19,22 +19,19 @@ import { ThemeButton } from './theme.tsx'
 const cities = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune']
 const prompts = [
   {
-    label: 'Find a match',
-    title: 'Say what sounds good.',
+    title: 'Describe your meal',
     copy: 'Give Genie a craving, a budget and anything you need to avoid. Start with one message.',
     quote: 'Something spicy and vegetarian under ₹300. No peanuts, and I have 30 minutes.',
     icon: MessageCircle,
   },
   {
-    label: 'Check the details',
-    title: 'See what fits.',
+    title: 'Compare matching dishes',
     copy: 'Genie checks the Twiggy menu for matching dishes. See the price, listed allergens and delivery estimate together.',
     quote: 'Mysore Masala Dosa · ₹272 · about 19 minutes',
     icon: Leaf,
   },
   {
-    label: 'Review your cart',
-    title: 'You have the final say.',
+    title: 'Confirm your order',
     copy: 'Ask for a change or review the cart as it is. Genie waits for you to approve before placing the simulated order.',
     quote: 'Review your order · 1 dish · ₹272',
     icon: ShieldCheck,
@@ -81,6 +78,146 @@ function Chilli({ className }: { className?: string }) {
       />
       <path d="M69 38C60 46 57 58 53 70" stroke="#ffb177" strokeWidth="4" strokeLinecap="round" />
     </svg>
+  )
+}
+
+// Tiles reuse the existing 4-by-4 sheet of illustrative dish photos.
+const cravingDishes = [
+  { name: 'Chilli paneer', tile: 1 },
+  { name: 'Veg biryani', tile: 3 },
+  { name: 'Veg manchurian', tile: 11 },
+  { name: 'Hakka noodles', tile: 4 },
+  { name: 'Masala dosa', tile: 0 },
+  { name: 'Gulab jamun', tile: 5 },
+] as const
+const cravingPhotos = '/dishes.webp'
+
+function CravingPlates() {
+  const stage = useRef<HTMLDivElement>(null)
+  const [nearby, setNearby] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [active, setActive] = useState(0)
+
+  useEffect(() => {
+    const element = stage.current
+    if (!element) return
+    const observer = new IntersectionObserver(([entry]) => setNearby(entry.isIntersecting), {
+      rootMargin: '180px 0px',
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!nearby || ready) return
+    const sheet = new Image()
+    sheet.src = cravingPhotos
+    let cancelled = false
+    void sheet.decode().then(
+      () => {
+        if (!cancelled) setReady(true)
+      },
+      () => {
+        // Keep the still paneer plate if the sheet is unavailable.
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [nearby, ready])
+
+  useEffect(() => {
+    if (!nearby || !ready) return
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let timer: number | undefined
+    function sync() {
+      window.clearInterval(timer)
+      if (motion.matches) setActive(0)
+      else if (!document.hidden)
+        timer = window.setInterval(() => {
+          setActive((index) => (index + 1) % cravingDishes.length)
+        }, 1000)
+    }
+    sync()
+    motion.addEventListener('change', sync)
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      window.clearInterval(timer)
+      motion.removeEventListener('change', sync)
+      document.removeEventListener('visibilitychange', sync)
+    }
+  }, [nearby, ready])
+
+  return (
+    <div className="cravingStage" ref={stage} aria-hidden="true" data-nearby={nearby}>
+      <div className="cravingGlow" />
+      <svg className="cravingOrbits" viewBox="0 0 640 580" fill="none">
+        <ellipse cx="320" cy="285" rx="266" ry="239" transform="rotate(-18 320 285)" />
+        <ellipse cx="320" cy="285" rx="287" ry="210" transform="rotate(22 320 285)" />
+      </svg>
+      {ready ? (
+        cravingDishes.map(({ name, tile }, index) => (
+          <figure className="cravingSlide" key={name} data-active={active === index}>
+            <svg className="cravingPlate" viewBox="0 0 500 500">
+              <defs>
+                <clipPath id={`craving-dish-${tile}`}>
+                  <circle cx="250" cy="250" r="212" />
+                </clipPath>
+                <radialGradient id={`craving-rim-${tile}`} cx="37%" cy="28%" r="72%">
+                  <stop stopColor="#735243" />
+                  <stop offset="0.82" stopColor="#483327" />
+                  <stop offset="1" stopColor="#292018" />
+                </radialGradient>
+              </defs>
+              <circle cx="250" cy="250" r="242" fill={`url(#craving-rim-${tile})`} />
+              <circle
+                cx="250"
+                cy="250"
+                r="236"
+                fill="none"
+                stroke="#d2ad8d"
+                strokeOpacity="0.6"
+                strokeWidth="2"
+              />
+              <circle
+                cx="250"
+                cy="250"
+                r="223"
+                fill="none"
+                stroke="#1e1b16"
+                strokeOpacity="0.7"
+                strokeWidth="3"
+              />
+              <image
+                href={cravingPhotos}
+                x={38 - (tile % 4) * 424}
+                y={38 - Math.floor(tile / 4) * 424}
+                width="1696"
+                height="1696"
+                clipPath={`url(#craving-dish-${tile})`}
+              />
+              <circle cx="250" cy="250" r="212" fill="none" stroke="#31231a" strokeWidth="4" />
+            </svg>
+            <figcaption>{name}</figcaption>
+          </figure>
+        ))
+      ) : (
+        <figure className="cravingSlide" data-active="true">
+          <img
+            className="cravingPlate"
+            src="/chilli-paneer-hero-small.webp"
+            alt=""
+            width="600"
+            height="600"
+            loading="lazy"
+          />
+          <figcaption>{cravingDishes[0].name}</figcaption>
+        </figure>
+      )}
+      <Chilli className="cravingChilli" />
+      <Sparkles className="cravingSparkles" strokeWidth={1.5} />
+      <Leaf className="cravingLeaf" strokeWidth={1.5} />
+    </div>
   )
 }
 
@@ -338,13 +475,9 @@ export default function Landing() {
           </div>
           <div className="storyLayout">
             <div className="storyChapters">
-              {prompts.map(({ label, title, copy, quote, icon: Icon }, index) => (
+              {prompts.map(({ title, copy, quote, icon: Icon }, index) => (
                 <article className="storyChapter" data-story-step={index} key={title}>
                   <div>
-                    <p className="landingKicker">
-                      <Icon size={18} />
-                      {label}
-                    </p>
                     <h3>{title}</h3>
                     <p>{copy}</p>
                     <p className="storyQuote">
@@ -408,21 +541,20 @@ export default function Landing() {
           </p>
         </section>
         <AssistantGuide />
-        <section className="landingEnd" data-reveal>
-          <div>
-            <h2>What are you craving?</h2>
+        <section className="landingEnd" aria-labelledby="craving-heading">
+          <div className="cravingCopy" data-reveal>
+            <h2 id="craving-heading">
+              Good food. <em>One chat away.</em>
+            </h2>
+            <p>Tell Genie what sounds good, what fits your budget, and what to leave out.</p>
+            <p className="cravingPrompt">
+              <MessageCircle size={18} aria-hidden="true" /> “Something spicy under ₹300”
+            </p>
             <a className="landingButton" href="#chat">
               Chat with Genie <ArrowUpRight size={20} />
             </a>
           </div>
-          <img
-            className="endPlate"
-            src="/chilli-paneer-hero-small.webp"
-            alt=""
-            width="600"
-            height="600"
-            loading="lazy"
-          />
+          <CravingPlates />
         </section>
       </main>
       <footer className="landingFooter">
@@ -432,7 +564,7 @@ export default function Landing() {
             Twiggy <em>Genie</em>
           </span>
         </a>
-        <span>Hackathon demo · No real payments or deliveries</span>
+        <span>Simulated orders only</span>
         <details>
           <summary>How we use your data</summary>
           <p>
